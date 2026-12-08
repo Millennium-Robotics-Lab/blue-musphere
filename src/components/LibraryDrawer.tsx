@@ -1,0 +1,227 @@
+import * as React from 'react';
+import { Search, Shuffle, X } from 'lucide-react';
+import type { Track } from '@/types';
+import type { ViewportLayout } from '@/hooks/useViewportLayout';
+import { cn } from '@/lib/utils';
+import { composerColor } from '@/lib/composer-colors';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+interface LibraryDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  viewportLayout: ViewportLayout;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  query: string;
+  onQueryChange: (value: string) => void;
+  composer: string;
+  composers: string[];
+  onComposerChange: (value: string) => void;
+  savedOnly: boolean;
+  onSavedOnlyChange: (value: boolean) => void;
+  totalCount: number;
+  savedCount: number;
+  filtered: Track[];
+  selectedId: string | null;
+  onSelectTrack: (track: Track) => void;
+  onShuffle: () => void;
+}
+
+const ALL_COMPOSERS = '__all__';
+
+export const LibraryDrawer = React.memo(function LibraryDrawer({
+  open,
+  onClose,
+  viewportLayout,
+  searchInputRef,
+  query,
+  onQueryChange,
+  composer,
+  composers,
+  onComposerChange,
+  savedOnly,
+  onSavedOnlyChange,
+  totalCount,
+  savedCount,
+  filtered,
+  selectedId,
+  onSelectTrack,
+  onShuffle,
+}: LibraryDrawerProps) {
+  React.useEffect(() => {
+    if (!open) {
+      if (document.activeElement === searchInputRef.current) {
+        searchInputRef.current?.blur();
+      }
+      return;
+    }
+    const input = searchInputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.select();
+  }, [open, searchInputRef]);
+
+  const isMobile = viewportLayout === 'mobile';
+  const isLandscape = viewportLayout === 'landscape';
+
+  return (
+    <aside
+      id="library-drawer"
+      aria-label="Recording library"
+      aria-hidden={!open}
+      inert={!open || undefined}
+      className={cn(
+        'panel-surface fixed z-25 flex flex-col rounded-2xl p-3 transition-[transform,translate,opacity] duration-200 ease-out',
+        isMobile
+          ? 'inset-x-2 mx-auto top-[calc(var(--safe-top)+56px)] bottom-[max(0.5rem,var(--safe-bottom))] max-w-[480px]'
+          : isLandscape
+            ? 'left-[max(0.5rem,var(--safe-left))] top-[calc(var(--safe-top)+52px)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(320px,50vw)]'
+            : 'left-3 top-[60px] bottom-[88px] xl:bottom-[60px] w-[min(312px,calc(100vw-24px))]',
+        open
+          ? 'translate-x-0 opacity-100 pointer-events-auto'
+          : '-translate-x-[calc(100%+24px)] opacity-0 pointer-events-none',
+      )}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 pb-2.5">
+        <span className="text-[13px] font-semibold tracking-tight text-[var(--ink)]">Library</span>
+        <Button
+          id="close-library"
+          variant="icon"
+          size="icon"
+          aria-label="Close library"
+          onClick={onClose}
+          className="h-8 w-8 md:h-7 md:w-7"
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {/* Search */}
+      <label className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-2 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)] transition-all">
+        <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+        <input
+          ref={searchInputRef}
+          id="search"
+          type="search"
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          placeholder="Title, number, or credit"
+          aria-label="Search recordings"
+          className="w-full min-w-0 bg-transparent text-[16px] md:text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+        />
+        {query && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => onQueryChange('')}
+            className="rounded p-1 md:p-0.5 text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </label>
+
+      {/* Composer filter */}
+      <div className="mt-2.5 flex items-center justify-between gap-2">
+        <span className="text-xs text-[var(--ink-muted)] shrink-0">Composer</span>
+        <Select
+          value={composer || ALL_COMPOSERS}
+          onValueChange={(value) => onComposerChange(value === ALL_COMPOSERS ? '' : value)}
+        >
+          <SelectTrigger id="composer" aria-label="Imported composer" className="w-[172px] max-w-[65%]">
+            <SelectValue placeholder="All credits" />
+          </SelectTrigger>
+          <SelectContent align="end">
+            <SelectItem value={ALL_COMPOSERS}>All credits</SelectItem>
+            {composers.map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Collection Tabs */}
+      <Tabs
+        value={savedOnly ? 'saved' : 'all'}
+        onValueChange={(v) => onSavedOnlyChange(v === 'saved')}
+        className="mt-3"
+      >
+        <TabsList aria-label="Collection">
+          <TabsTrigger id="all-tab" value="all">
+            <span>OST</span>
+            <span id="total" className="tabular-nums text-[11px] text-[var(--ink-muted)]">
+              {totalCount || '…'}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger id="saved-tab" value="saved">
+            <span>Saved</span>
+            <span id="saved-count" className="tabular-nums text-[11px] text-[var(--ink-muted)]">
+              {savedCount}
+            </span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {/* Count + Shuffle */}
+      <div className="mt-2.5 flex items-center justify-between px-1 pb-1.5">
+        <span id="results-count" className="tabular-nums text-[11px] text-[var(--ink-muted)]">
+          {filtered.length} {filtered.length === 1 ? 'recording' : 'recordings'}
+        </span>
+        <Button id="shuffle" variant="ghost" size="sm" onClick={onShuffle} className="h-7 px-2 text-[11px]">
+          <Shuffle className="h-3 w-3" />
+          Random
+        </Button>
+      </div>
+
+      {/* Track List */}
+      <div id="track-list" aria-label="OST tracks" className="subtle-scroll min-h-0 flex-1 overflow-y-auto pr-0.5 space-y-0.5">
+        {filtered.length === 0 ? (
+          <p className="px-2 py-6 text-center text-xs leading-relaxed text-[var(--ink-muted)]">
+            {savedOnly
+              ? 'No saved recordings match these filters.'
+              : 'No recordings match. Clear a filter or try another title.'}
+          </p>
+        ) : (
+          filtered.map((track) => {
+            const isActive = track.id === selectedId;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                data-track-id={track.id}
+                aria-label={`Play ${track.title}, OST ${track.number}`}
+                onClick={() => onSelectTrack(track)}
+                className={cn(
+                  'track-row flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 min-h-[44px] md:py-2 md:min-h-0 text-left transition-colors cursor-pointer',
+                  isActive
+                    ? 'active bg-[var(--surface-active)] text-[var(--ink)]'
+                    : 'hover:bg-[var(--surface-hover)] text-[var(--ink)]',
+                )}
+              >
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: composerColor(track.composer) }}
+                />
+                <span className="min-w-0 flex-1">
+                  <strong className="block truncate text-[13px] font-medium leading-snug">{track.title}</strong>
+                  <small className="mt-0.5 block truncate text-[11px] text-[var(--ink-muted)]">
+                    {track.composer}
+                    {track.recordingLabel ? ` / ${track.recordingLabel}` : ''}
+                    {!track.measurement ? ' / unmeasured' : ''}
+                  </small>
+                </span>
+                <span className="tabular-nums max-w-[44px] truncate text-[10px] text-[var(--ink-muted)]">
+                  {track.index || track.number}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </aside>
+  );
+});

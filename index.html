@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content="#071630" />
+    <meta
+      name="description"
+      content="Explore Blue Archive soundtrack recordings on an interactive music similarity map with embedded YouTube and Bilibili playback."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Blue Musphere — Audio Atlas" />
+    <meta
+      property="og:description"
+      content="Explore Blue Archive soundtrack recordings on an interactive music similarity map with embedded YouTube and Bilibili playback."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Blue Musphere — Audio Atlas" />
+    <meta
+      name="twitter:description"
+      content="Explore Blue Archive soundtrack recordings on an interactive music similarity map with embedded YouTube and Bilibili playback."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preload" href="./atlas.json" as="fetch" crossorigin />
+    <title>Blue Musphere — Audio Atlas</title>
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem('musphere-theme');
+          const dark = saved !== 'light';
+          document.documentElement.classList.toggle('dark', dark);
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#071630' : '#f5f8fc');
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

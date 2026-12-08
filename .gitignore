@@ -1,0 +1,20 @@
+node_modules/
+.local/
+*.log
+
+# Local-only research, archives, and handoff notes
+research/
+archives/
+YOUTUBE_MIGRATION_HANDOFF.md
+public/game-context.json
+
+# Build / deployment staging output
+dist/
+_site/
+
+# Python / OS / environment artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*

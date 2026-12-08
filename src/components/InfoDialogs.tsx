@@ -1,0 +1,189 @@
+import type { LibraryData } from '@/types';
+import { formatNumber } from '@/lib/utils';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+
+interface InfoDialogsProps {
+  library: LibraryData | null;
+  auditOpen: boolean;
+  onAuditOpenChange: (open: boolean) => void;
+  aboutOpen: boolean;
+  onAboutOpenChange: (open: boolean) => void;
+}
+
+export function InfoDialogs({
+  library,
+  auditOpen,
+  onAuditOpenChange,
+  aboutOpen,
+  onAboutOpenChange,
+}: InfoDialogsProps) {
+  const audit = library?.audit;
+  const chosenLayout = library?.layouts.candidates.find((c) => c.id === library.layouts.selected);
+
+  const auditRows: Array<[string, number | string]> = audit
+    ? [
+        ['Referenced recordings', audit.recordings],
+        ['Measured original files (saved audit)', audit.measured],
+        ['Distinct file hashes', audit.distinctAudioHashes],
+        ['Duplicate file entries', audit.duplicateFileEntries],
+        ['Missing files', audit.fileMissing],
+        ['Hash comparisons unavailable', audit.hashComparisonsUnavailable],
+        ['Hash mismatches against saved metadata', audit.hashMismatches],
+        ['Unmeasured recordings', audit.unmeasured],
+        ['Stale measurements excluded', audit.staleMeasurements],
+        ['Missing titles', audit.missingTitles],
+        ['Placeholder titles', audit.placeholderTitles],
+        ['Unknown composer credits', audit.unknownComposers],
+        ['Imported credits not independently verified', audit.importedCreditsNotIndependentlyVerified],
+        ['Note/catalog mismatches', audit.catalogNoteMismatches],
+        ['Duration disagreements over 1 s', audit.durationDifferencesOverOneSecond],
+        ['Non-recording notes skipped', audit.skippedNotes.length],
+      ]
+    : [];
+
+  return (
+    <>
+      <Dialog open={auditOpen} onOpenChange={onAuditOpenChange}>
+        <DialogContent id="audit">
+          <DialogTitle>Data quality</DialogTitle>
+          <DialogDescription>
+            {audit ? `Saved original-file audit. ${audit.scope}` : 'Loading audit data…'}
+          </DialogDescription>
+
+          {audit && (
+            <>
+              <table className="mt-4 w-full border-collapse text-xs">
+                <tbody id="audit-summary">
+                  {auditRows.map(([label, value]) => (
+                    <tr key={label} className="border-b border-[var(--border)]">
+                      <td className="py-2 pr-3 text-[var(--ink-secondary)]">{label}</td>
+                      <td className="tabular-nums py-2 text-right font-semibold text-[var(--ink)]">{value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <h3 className="mt-6 text-sm font-semibold text-[var(--ink)]">Layout comparison</h3>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                Scored against MusicCoCa audio embeddings. These scores measure projection fidelity, not listening approval.
+              </p>
+
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-[11px] text-[var(--ink-muted)]">
+                      <th className="py-2 text-left font-medium">Layout</th>
+                      <th className="py-2 text-right font-medium">10-neighbor retention</th>
+                      <th className="py-2 text-right font-medium">Trustworthiness</th>
+                    </tr>
+                  </thead>
+                  <tbody id="layout-comparison">
+                    {library?.layouts.candidates.map((candidate) => {
+                      const isChosen = candidate.id === library.layouts.selected;
+                      return (
+                        <tr
+                          key={candidate.id}
+                          className={isChosen ? 'chosen bg-[var(--accent-soft)]' : 'border-b border-[var(--border)]'}
+                        >
+                          <td className="py-2 px-1.5 font-medium text-[var(--ink)]">
+                            {candidate.name}
+                            {isChosen ? ' (selected)' : ''}
+                          </td>
+                          <td className="tabular-nums py-2 px-1.5 text-right text-[var(--ink)]">
+                            {formatNumber(candidate.quality.neighborRetention * 100, 1)}%
+                          </td>
+                          <td className="tabular-nums py-2 px-1.5 text-right text-[var(--ink)]">
+                            {formatNumber(candidate.quality.trustworthiness, 3)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div id="audit-limits" className="mt-4 space-y-1.5">
+                {audit.limits.map((limit) => (
+                  <p key={limit} className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                    {limit}
+                  </p>
+                ))}
+              </div>
+              <p id="audit-time" className="mt-4 text-[11px] text-[var(--ink-muted)]">
+                Original-file audit saved: {new Date(audit.checkedAt).toLocaleString()}
+              </p>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={aboutOpen} onOpenChange={onAboutOpenChange}>
+        <DialogContent id="about">
+          <DialogTitle>How to read the atlas</DialogTitle>
+          <DialogDescription>
+            Blue Musphere maps 414 Blue Archive recordings onto a music similarity map.
+          </DialogDescription>
+
+          <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[var(--ink-secondary)]">
+            <p>
+              Each star represents one recording, colored by its imported composer credit. Click any star or title to
+              listen and inspect its closest musical neighbors.
+            </p>
+            {chosenLayout && (
+              <p id="projection-method">
+                The music layout is {chosenLayout.name}, selected from three UMAP settings by 10-neighbor
+                retention. Its retention is {formatNumber(chosenLayout.quality.neighborRetention * 100, 1)}%; this
+                measures agreement with the music embeddings, not listening approval. The axes have no physical units, and
+                global distances or empty gaps should not be interpreted as genre boundaries.
+              </p>
+            )}
+            <p>
+              Music similarity compares 768-dimensional MusicCoCa audio embeddings from up to five 10-second sections
+              of each original recording. Neighbor lists and connecting lines use cosine similarity before projection.
+              Identical files are fitted once. Scores are similarities, not probabilities or proof of a shared melody.
+            </p>
+            <p>
+              Game context and melody similarity are being researched and are not available as layouts yet. Imported
+              titles, composer credits, and game context remain unverified claims. Open Data quality to inspect known
+              gaps.
+            </p>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-xs">
+              <p className="font-medium text-[var(--ink)]">Keyboard shortcuts</p>
+              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-4 text-[var(--ink-secondary)]">
+                <span>
+                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
+                    /
+                  </kbd>{' '}
+                  Open library & search
+                </span>
+                <span>
+                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
+                    Space
+                  </kbd>{' '}
+                  Play / pause on map
+                </span>
+                <span>
+                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
+                    F
+                  </kbd>{' '}
+                  Toggle fullscreen
+                </span>
+                <span>
+                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
+                    Esc
+                  </kbd>{' '}
+                  Close open panels
+                </span>
+              </div>
+            </div>
+            <p className="border-t border-[var(--border)] pt-3 text-xs leading-relaxed text-[var(--ink-muted)]">
+              Unofficial fan project, not affiliated with or endorsed by NEXON Games or Yostar. Blue Archive music,
+              titles, and the night sky background belong to their respective rights holders. Playback is streamed via
+              embedded YouTube and Bilibili players; this site does not host or redistribute audio files.
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

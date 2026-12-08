@@ -1,0 +1,50 @@
+{
+  "name": "blue-musphere",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "import": "node scripts/import-library.mjs",
+    "dev": "node server.mjs",
+    "dev:ui": "vite",
+    "build": "node scripts/build-atlas.mjs && vite build",
+    "build:pages": "node scripts/build-atlas.mjs && vite build && node scripts/stage-pages.mjs",
+    "typecheck": "tsc --noEmit",
+    "start": "node server.mjs",
+    "test": "node --test tests/credits.test.mjs tests/map-layout.test.mjs tests/server.test.mjs tests/youtube.test.mjs tests/bilibili.test.mjs tests/music-layout.test.mjs tests/recording-aliases.test.mjs",
+    "check": "node --check public/app.js && node --check public/youtube-player.js && node --check public/bilibili-player.js && node --check server.mjs",
+    "build:bilibili-sources": "node scripts/build-bilibili-sources.mjs",
+    "measure": "node scripts/prepare-audio.mjs && uv run scripts/measure-audio.py",
+    "test:audio": "uv run scripts/test-audio-features.py",
+    "verify:layout": "uv run scripts/verify-layout.py",
+    "test:browser": "node tests/browser/navigation.cjs",
+    "test:legacy-import": "node --test tests/import-audit.test.mjs",
+    "build:music-layout": "node scripts/build-music-layout.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@radix-ui/react-collapsible": "^1.2.2",
+    "@radix-ui/react-dialog": "^1.3.2",
+    "@radix-ui/react-dropdown-menu": "^2.2.2",
+    "@radix-ui/react-select": "^2.4.2",
+    "@radix-ui/react-slider": "^1.6.2",
+    "@radix-ui/react-tabs": "^1.2.2",
+    "@radix-ui/react-tooltip": "^1.4.2",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "umap-js": "1.4.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

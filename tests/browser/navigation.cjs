@@ -1,0 +1,538 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+
+let playwright;
+try {
+  playwright = require('playwright');
+} catch {
+  playwright = require(
+    process.env.PLAYWRIGHT_PACKAGE || path.join(os.homedir(), '.agents/skills/playwright-skill/node_modules/playwright'),
+  );
+}
+
+const { chromium } = playwright;
+
+async function selectRadixOption(page, triggerSelector, optionText) {
+  await page.locator(triggerSelector).click();
+  await page.getByRole('option', { name: optionText }).click();
+}
+
+(async () => {
+  const browser = await chromium.launch({
+    headless: process.env.HEADED !== '1',
+    executablePath: process.env.BROWSER_EXECUTABLE || '/usr/bin/google-chrome',
+  });
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 1000 },
+      ...(process.env.RECORD_DIR
+        ? { recordVideo: { dir: process.env.RECORD_DIR, size: { width: 1440, height: 1000 } } }
+        : {}),
+    });
+    const page = await context.newPage();
+    const errors = [];
+
+    let apiRequests = 0;
+    await page.route('https://www.youtube.com/iframe_api', (route) => {
+      if (++apiRequests === 1) return route.abort('connectionreset');
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: `
+          window.YT={Player:class{
+            constructor(id,options){this.options=options;this.time=0;this.state=5;this.iframe=document.createElement('iframe');this.iframe.id=id;this.iframe.src='about:blank';document.getElementById(id).replaceWith(this.iframe);window.testPlayer=this;setTimeout(()=>options.events.onReady({target:this}),10);}
+            getIframe(){return this.iframe}setVolume(v){this.volume=v}getDuration(){return 140}getCurrentTime(){return this.time}seekTo(t){this.time=t}
+            cueVideoById(id){this.iframe.dataset.videoId=id;this.time=0;this.change(5)}loadVideoById(id){this.cueVideoById(id);this.playVideo()}
+            playVideo(){this.time=.5;this.change(1)}pauseVideo(){this.change(2)}stopVideo(){this.change(0)}clearVideo(){delete this.iframe.dataset.videoId}destroy(){this.iframe.remove()}
+            change(state){this.state=state;this.options.events.onStateChange({data:state})}
+          }};window.onYouTubeIframeAPIReady();
+        `,
+      });
+    });
+
+    await page.route('https://player.bilibili.com/**', (route) => {
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><html><body style="margin:0;background:#111;color:#fff">Bilibili mock player</body></html>',
+      });
+    });
+
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(process.env.TARGET_URL || 'http://127.0.0.1:4321/');
+    await page.waitForSelector('.data-bin');
+    assert.equal(await page.locator('#view').textContent(), 'Music similarity');
+    const { isCanonicalRecording } = await import('../../public/recording-aliases.js');
+    const library = await page.evaluate(() => fetch('/library.json').then(r => r.json()));
+    const expectedCount = library.tracks.filter(t => isCanonicalRecording(t.id)).length;
+    await page.locator('#fit').click();
+    assert.equal(await page.locator('.single-point').count(), expectedCount, 'The sky opens with individual songs');
+    assert.equal(await page.locator('#grouping-toggle').count(), 0, 'Hexagon grouping control must be removed');
+    assert.equal(await page.locator('.bin-cell').count(), 0);
+    const composerColors = new Map();
+    for (const point of await page.locator('.single-point').evaluateAll(points => points.map(p => ({ id: p.dataset.trackId, color: getComputedStyle(p).fill })))) {
+      const composer = library.tracks.find(t => t.id === point.id).composer;
+      if (composerColors.has(composer)) assert.equal(point.color, composerColors.get(composer));
+      composerColors.set(composer, point.color);
+    }
+    assert.equal(new Set(composerColors.values()).size, composerColors.size, 'Each composer has a distinct color');
+    const selectedStar = page.locator('.single-point[data-track-id="ba-bgm-001-original"]');
+    const starBefore = await selectedStar.boundingBox();
+    const ringBefore = await page.locator('.selected-ring').boundingBox();
+    await page.locator('#zoom-in').click();
+    const starAfter = await selectedStar.boundingBox();
+    const ringAfter = await page.locator('.selected-ring').boundingBox();
+    assert.ok(Math.abs(starAfter.width / starBefore.width - Math.pow(1.5, 0.35)) < 0.01, 'Stars must grow gently with zoom');
+    assert.ok(Math.abs(ringAfter.width / ringBefore.width - starAfter.width / starBefore.width) < 0.01, 'Selection rings must grow with stars');
+    await page.locator('#zoom-out').click();
+    const starRestored = await selectedStar.boundingBox();
+    assert.ok(Math.abs(starRestored.width - starBefore.width) < 0.01, 'Zooming out must restore star size');
+    assert.equal(await page.getByText('A sky full of music.', { exact: true }).count(), 0);
+    assert.equal(await selectedStar.evaluate(el => el.tagName.toLowerCase()), 'path', 'Stars must have pointed silhouettes');
+    for (let step = 0; step < 5; step++) await page.locator('#zoom-in').click();
+    const visibleStars = await page.locator('.single-point').count();
+    assert.ok(visibleStars > 10, 'The zoomed view must contain a meaningful sample of songs');
+    assert.ok(await page.locator('.track-label').count() >= visibleStars * 0.7, 'Most songs in a zoomed view must retain labels');
+    assert.ok((await page.locator('.single-point').first().boundingBox()).width < 40, 'Zoomed stars must remain compact');
+    await page.locator('#fit').click();
+    const fitZoom = JSON.parse(await page.locator('#map').getAttribute('data-camera')).transform.k;
+    for (let step = 0; step < 12; step++) await page.locator('#zoom-out').click();
+    const minZoomActual = JSON.parse(await page.locator('#map').getAttribute('data-camera')).transform.k;
+    assert.ok(minZoomActual >= fitZoom * 0.6, `Min zoom collapsed too far (${minZoomActual} vs fit ${fitZoom})`);
+    for (let step = 0; step < 20; step++) await page.locator('#zoom-in').click();
+    const maxZoomActual = JSON.parse(await page.locator('#map').getAttribute('data-camera')).transform.k;
+    assert.ok(maxZoomActual <= 24, `Max zoom expanded too far (${maxZoomActual})`);
+    assert.ok((await page.locator('.single-point').first().boundingBox()).width < 40, 'Max-zoomed stars must remain compact');
+    await page.locator('#fit').click();
+    assert.equal(await page.locator('.single-point').count(), expectedCount);
+    assert.equal(await page.locator('.bin-cell').count(), 0);
+
+    await page.screenshot({ path: '/tmp/blue-musphere-music.png' });
+
+    // Verify canvas-first layout & hidden-by-default overlays
+    const canvasCoverage = await page.evaluate(() => {
+      const rect = document.querySelector('#map').getBoundingClientRect();
+      return {
+        widthRatio: rect.width / window.innerWidth,
+        heightRatio: rect.height / window.innerHeight,
+        libraryHidden: document.querySelector('#library-drawer').getAttribute('aria-hidden') === 'true',
+        inspectorHidden: document.querySelector('#inspector').getAttribute('aria-hidden') === 'true',
+      };
+    });
+    assert.ok(canvasCoverage.widthRatio >= 0.99 && canvasCoverage.heightRatio >= 0.99, 'Canvas must span viewport');
+    assert.equal(canvasCoverage.libraryHidden, true, 'Library drawer must be hidden by default');
+    assert.equal(canvasCoverage.inspectorHidden, true, 'Inspector panel must be hidden by default');
+
+    // Verify Dark Mode toggle & persistence
+    const initialDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+    await page.locator('#theme-toggle').click();
+    const toggledDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+    assert.equal(toggledDark, !initialDark, 'Theme toggle must switch light/dark class');
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem('musphere-theme')),
+      toggledDark ? 'dark' : 'light',
+    );
+
+    // Zoom in so strict pan bounds still have ample travel for the 40-frame pan test
+    await page.locator('#zoom-in').click();
+    await page.locator('#zoom-in').click();
+
+    // 40-frame pan + small wheel reversal + finer zoom test
+    const result = await page.evaluate(async () => {
+      const svg = document.querySelector('#map');
+      const svgRect = svg.getBoundingClientRect();
+      const camera = () => JSON.parse(svg.dataset.camera);
+      const read = () => {
+        const c = camera();
+        const rect = svg.getBoundingClientRect();
+        return {
+          camera: c,
+          bins: new Map(
+            [...document.querySelectorAll('.data-bin')].map((n) => {
+              const r = n.getBoundingClientRect();
+              return [
+                n.dataset.memberIds.split('|').sort().join('|'),
+                { node: n, x: r.x - rect.x + r.width / 2, y: r.y - rect.y + r.height / 2 },
+              ];
+            }),
+          ),
+          labels: new Map(
+            [...document.querySelectorAll('.track-label')].map((n) => [
+              n.dataset.trackId,
+              { node: n, x: Number(n.getAttribute('x')), y: Number(n.getAttribute('y')) },
+            ]),
+          ),
+        };
+      };
+      const check = (condition, message) => {
+        if (!condition) throw new Error(message);
+      };
+      const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+      const start = read();
+      let frames = 0;
+      let cellsChecked = 0;
+      let labelsChecked = 0;
+      const x = svgRect.x + svgRect.width * 0.45;
+      const y = svgRect.y + svgRect.height * 0.75;
+      const emit = (type, cx, cy, buttons) => {
+        const e = new PointerEvent(type, {
+          bubbles: true,
+          pointerId: 71,
+          pointerType: 'mouse',
+          isPrimary: true,
+          clientX: cx,
+          clientY: cy,
+          button: 0,
+          buttons,
+        });
+        (type === 'pointerdown' ? svg : window).dispatchEvent(e);
+      };
+
+      const paths = [
+        [10, 6],
+        [-120, 60],
+        [160, -85],
+        [-80, -60],
+        [0, 0],
+      ];
+      let from = [0, 0];
+      for (const target of paths) {
+        emit('pointerdown', x + from[0], y + from[1], 1);
+        for (let step = 1; step <= 8; step++) {
+          const dx = from[0] + ((target[0] - from[0]) * step) / 8;
+          const dy = from[1] + ((target[1] - from[1]) * step) / 8;
+          emit('pointermove', x + dx, y + dy, 1);
+          const now = read();
+          frames++;
+          const active = Math.hypot(dx - from[0], dy - from[1]) > 4;
+          const expectedX = active ? dx : from[0];
+          const expectedY = active ? dy : from[1];
+          check(
+            Math.abs(now.camera.transform.x - start.camera.transform.x - expectedX) < 0.2 &&
+              Math.abs(now.camera.transform.y - start.camera.transform.y - expectedY) < 0.2,
+            'Pointer motion did not produce the expected camera motion',
+          );
+          for (const [key, b] of start.bins) {
+            if (
+              b.x < 120 ||
+              b.x > svgRect.width - 120 ||
+              b.y < 140 ||
+              b.y > svgRect.height - 140 ||
+              b.x + expectedX < 80 ||
+              b.x + expectedX > svgRect.width - 60 ||
+              b.y + expectedY < 100 ||
+              b.y + expectedY > svgRect.height - 100
+            ) {
+              continue;
+            }
+            const later = now.bins.get(key);
+            check(later, `Cell membership changed during pan: ${key}`);
+            check(later.node === b.node, 'An interior cell DOM node was replaced');
+            check(
+              Math.abs(later.x - b.x - expectedX) < 0.2 && Math.abs(later.y - b.y - expectedY) < 0.2,
+              'Cell did not move with the camera',
+            );
+            cellsChecked++;
+          }
+          for (const [id, label] of start.labels) {
+            const later = now.labels.get(id);
+            if (!later) continue;
+            check(later.node === label.node, 'A visible title DOM node was replaced');
+            check(
+              Math.abs(later.x - label.x - expectedX) < 0.2 && Math.abs(later.y - label.y - expectedY) < 0.2,
+              'A title jumped relative to its recording',
+            );
+            labelsChecked++;
+          }
+          await delay(25);
+        }
+        emit('pointerup', x + target[0], y + target[1], 0);
+        from = target;
+      }
+
+      const beforeZoom = read();
+      for (const delta of [-8, -8, 8, 8]) {
+        svg.dispatchEvent(
+          new WheelEvent('wheel', {
+            bubbles: true,
+            cancelable: true,
+            clientX: svgRect.x + svgRect.width / 2,
+            clientY: svgRect.y + svgRect.height / 2,
+            deltaY: delta,
+          }),
+        );
+        const now = read();
+        check(now.camera.level === beforeZoom.camera.level, 'Tiny wheel reversal changed resolution');
+        for (const [key, bin] of beforeZoom.bins) {
+          if (bin.x < 120 || bin.x > svgRect.width - 120 || bin.y < 140 || bin.y > svgRect.height - 140) continue;
+          check(now.bins.get(key)?.node === bin.node, 'Small zoom regrouped or recreated an interior cell');
+        }
+        await delay(60);
+      }
+
+      const oldLevel = camera().level;
+      svg.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          clientX: svgRect.x + svgRect.width / 2,
+          clientY: svgRect.y + svgRect.height / 2,
+          deltaY: -600,
+        }),
+      );
+      check(camera().level > oldLevel, 'Meaningful zoom failed to reveal a finer bin resolution');
+      await delay(150);
+
+      return {
+        panFrames: frames,
+        stableCellChecks: cellsChecked,
+        stableLabelChecks: labelsChecked,
+        smallZoomReversals: 4,
+        finerZoomLevel: camera().level,
+      };
+    });
+
+    await page.locator('#fit').click();
+    const total = await page
+      .locator('.data-bin')
+      .evaluateAll((nodes) => nodes.reduce((sum, n) => sum + Number(n.dataset.count), 0));
+    assert.equal(total, expectedCount, 'Fit must retain every referenced recording');
+
+    // Click an individual star directly -> plays -> auto-opens inspector + transport
+    const star = page.locator('.data-bin:not(:has(.single-point[data-track-id="ba-bgm-001-original"]))').first();
+    const memberId = await star.getAttribute('data-member-ids');
+    await star.click({ force: true });
+    await page.waitForFunction(() => window.testPlayer?.state === 1);
+    assert.equal(await page.locator('#inspector').getAttribute('aria-hidden'), 'false');
+
+    const inventory = await (await page.request.get(new URL('/youtube-sources.json', page.url()).href)).json();
+    const matched = inventory.tracks.find((t) => t.trackId === memberId);
+    const musicLayout = await (await page.request.get(new URL('/music-layout.json', page.url()).href)).json();
+    const musicRecord = musicLayout.tracks.find(t => t.trackId === memberId);
+    assert.deepEqual(await page.locator('#neighbors .neighbor').evaluateAll(nodes => nodes.map(n => n.dataset.trackId)),
+      musicRecord.neighbors.slice(0, 4).map(n => n.trackId), 'Listening panel must use MusicCoCa neighbors');
+    assert.equal(await page.locator('#youtube-player').getAttribute('data-video-id'), matched.selectedSource.videoId);
+
+    // Space toggles playback on map
+    await page.locator('#map').focus();
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.testPlayer?.state === 2);
+
+    // Clicking a track label selects and plays
+    const title = page.locator('.track-label:not(.selected-label)').first();
+    const titleId = await title.getAttribute('data-track-id');
+    await title.click();
+    await page.waitForFunction(() => window.testPlayer?.state === 1);
+    assert.equal(
+      await page.locator('#youtube-player').getAttribute('data-video-id'),
+      inventory.tracks.find((t) => t.trackId === titleId).selectedSource.videoId,
+    );
+
+    // Verify persistent player element & transport controls
+    const player = await page.locator('#youtube-player').elementHandle();
+    assert.equal(await page.locator('#detail-play').count(), 0, 'The panel must not duplicate the Play button');
+    assert.equal(await page.locator('footer.player #play').count(), 1);
+    await page.locator('#play').click();
+    assert.equal(await page.evaluate(() => window.testPlayer.state), 2);
+    await page.locator('#play').click();
+    assert.equal(await page.evaluate(() => window.testPlayer.state), 1);
+
+    // Seek via Radix slider
+    const seekBox = await page.locator('#seek').boundingBox();
+    await page.mouse.click(seekBox.x + seekBox.width * 0.5, seekBox.y + seekBox.height / 2);
+    assert.ok(Math.abs((await page.evaluate(() => window.testPlayer.time)) - 70) < 6);
+
+    // Volume via Radix slider
+    const volBox = await page.locator('#volume').boundingBox();
+    await page.mouse.click(volBox.x + volBox.width * 0.4, volBox.y + volBox.height / 2);
+    assert.ok(Math.abs((await page.evaluate(() => window.testPlayer.volume)) - 40) < 10);
+
+    // Auto-play waits for the full track, then follows playable music neighbors.
+    await page.clock.install();
+    assert.equal(await page.locator('#autoplay').getAttribute('aria-pressed'), 'false');
+    await page.locator('#autoplay').click();
+    const autoplayStart = await page.evaluate(() => decodeURIComponent(location.hash.slice(1)));
+    await page.clock.runFor(26000);
+    assert.equal(await page.evaluate(() => decodeURIComponent(location.hash.slice(1))), autoplayStart,
+      'Auto-play must not skip after the 25-second preview interval');
+    await page.evaluate(() => window.testPlayer.change(0));
+    await page.waitForFunction(id => decodeURIComponent(location.hash.slice(1)) !== id, autoplayStart);
+    const autoplayNext = await page.evaluate(() => decodeURIComponent(location.hash.slice(1)));
+    assert.ok(musicLayout.tracks.find(t => t.trackId === autoplayStart).neighbors.some(n => n.trackId === autoplayNext),
+      'Auto-play must select a music neighbor');
+    assert.equal(await page.evaluate(() => window.testPlayer.state), 1, 'The next track must start playing');
+
+    await page.locator('#loop').click();
+    assert.equal(await page.locator('#autoplay').getAttribute('aria-pressed'), 'false');
+    await page.locator('#autoplay').click();
+    assert.equal(await page.locator('#loop').getAttribute('aria-pressed'), 'false');
+    await page.locator('#autopilot').click();
+    assert.equal(await page.locator('#autoplay').getAttribute('aria-pressed'), 'false');
+    await page.locator('#autoplay').click();
+    assert.equal(await page.locator('#autopilot').getAttribute('aria-pressed'), 'false');
+    await page.clock.runFor(26000);
+    assert.equal(await page.evaluate(() => decodeURIComponent(location.hash.slice(1))), autoplayNext,
+      'Enabling auto-play must cancel an existing preview timer');
+    await page.locator('#autoplay').click();
+    await page.evaluate(() => window.testPlayer.change(0));
+    await page.clock.runFor(100);
+    assert.equal(await page.evaluate(() => decodeURIComponent(location.hash.slice(1))), autoplayNext,
+      'Disabling auto-play must leave the track stopped at its end');
+    await page.locator('#play').click();
+    await page.clock.resume();
+
+    // Save track & open library drawer via button
+    await page.locator('#save').click();
+    await page.locator('#library-toggle').click();
+    await page.waitForTimeout(220);
+    await page.locator('#saved-tab').click();
+    assert.equal(await page.locator('#track-list .track-row').count(), 1);
+    await page.locator('#all-tab').click();
+
+    // Related-only source check (Theme 10027)
+    await page.locator('#search').fill('Theme 10027');
+    await page.locator('#track-list .track-row').first().click();
+    assert.equal(await page.locator('#youtube-player').getAttribute('data-video-id'), null);
+    const related = inventory.tracks.find((t) => t.trackId === 'ba-bgm-10027-original').candidates[0];
+    await selectRadixOption(page, '#source-choice', new RegExp(related.channel));
+    assert.match(await page.locator('#source-kind').textContent(), /related version/);
+    await page.locator('#map').focus();
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => window.testPlayer.state), 1);
+
+    // An embed refusal offers both an external link and a session-resetting retry without silently changing sources.
+    const sourceBeforeFailure = await page.locator('#youtube-player').getAttribute('data-video-id');
+    await page.evaluate(() => window.testPlayer.options.events.onError({ data: 150 }));
+    assert.match(await page.locator('#playback-status').textContent(), /refused embedded/);
+    assert.equal(await page.locator('#retry-source').count(), 1);
+    assert.equal(await page.locator('#youtube-link').textContent(), 'Open on YouTube');
+    assert.equal(await page.locator('#youtube-player').getAttribute('data-video-id'), sourceBeforeFailure);
+    await page.evaluate(() => window.testPlayer.options.events.onAutoplayBlocked());
+    assert.match(await page.locator('#playback-status').textContent(), /blocked by the browser/);
+    assert.equal(
+      await page.evaluate((el) => el === document.querySelector('#youtube-player'), player),
+      true,
+      'Source changes must retain the iframe',
+    );
+    await page.evaluate(() => window.testPlayer.options.events.onError({ data: 150 }));
+    await page.locator('#retry-source').click();
+    await page.waitForFunction(() => window.testPlayer?.state === 1);
+    assert.equal(await page.locator('#youtube-player').getAttribute('data-video-id'), sourceBeforeFailure);
+    assert.equal(
+      await page.evaluate((el) => el !== document.querySelector('#youtube-player'), player),
+      true,
+      'Retrying after an embed error must create a fresh iframe session',
+    );
+
+    // HIGH-VELOCITY has an official album alternative and retains the reported upload.
+    await page.locator('#search').fill('HIGH-VELOCITY');
+    await page.locator('#track-list .track-row[data-track-id="ba-bgm-175-original"]').click();
+    assert.equal(await page.locator('#youtube-player').getAttribute('data-video-id'), 'SBkrFQkPif4');
+    assert.match(await page.locator('#source-kind').textContent(), /Official: Aiobahn/);
+    await selectRadixOption(page, '#source-choice', /Community: MO2/);
+    assert.equal(await page.locator('#youtube-player').getAttribute('data-video-id'), 'm9S5xxWQmhg');
+
+    await page.locator('#autoplay').click();
+    await page.evaluate(() => window.testPlayer.change(0));
+    await page.waitForFunction(() => document.querySelector('#autoplay').getAttribute('aria-pressed') === 'false');
+    assert.match(await page.locator('#notice').textContent(), /No similar recording/,
+      'A filter with no playable neighbors must stop auto-play instead of choosing unrelated music');
+
+    // Switch to Bilibili play source, verify iframe embed URL/size/source choice/persistence, then restore YouTube
+    const biliInventory = await (await page.request.get(new URL('/bilibili-sources.json', page.url()).href)).json();
+    const biliHighVel = biliInventory.tracks.find((t) => t.trackId === 'ba-bgm-175-original');
+    await page.locator('#provider-bilibili').click();
+    assert.equal(await page.locator('#provider-bilibili').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#autoplay').isDisabled(), true, 'Bilibili cannot report track endings');
+    assert.equal(await page.evaluate(() => localStorage.getItem('musphere-provider')), 'bilibili');
+    await page.locator('#bilibili-player').waitFor({ state: 'visible' });
+    const biliSrc = await page.locator('#bilibili-player').getAttribute('src');
+    assert.ok(biliSrc.includes(`bvid=${biliHighVel.selectedSource.bvid}`), 'Bilibili iframe must load matched bvid');
+    assert.ok(biliSrc.includes(`cid=${biliHighVel.selectedSource.cid}`), 'Bilibili iframe must include cid');
+    assert.ok(biliSrc.includes('autoplay=1'), 'Switching to Bilibili must request autoplay');
+    assert.ok(biliSrc.includes('muted=0'), 'Bilibili embed must request unmuted playback');
+    assert.equal(await page.locator('#bilibili-player').getAttribute('referrerpolicy'), 'no-referrer');
+    assert.match(await page.locator('#player-artist').textContent(), /^Bilibili · /);
+    assert.equal(await page.locator('#bilibili-transport-note').isVisible(), true);
+    const biliBox = await page.locator('#bilibili-player').boundingBox();
+    assert.ok(biliBox && biliBox.width >= 200 && biliBox.height >= 200, 'Bilibili player must be >=200x200');
+    assert.equal(await page.locator('#youtube-link').textContent(), 'Bilibili');
+    if (biliHighVel.candidates.length >= 2) {
+      const alt = biliHighVel.candidates[1];
+      await selectRadixOption(page, '#source-choice', new RegExp(alt.channel));
+      const altSrc = await page.locator('#bilibili-player').getAttribute('src');
+      assert.ok(altSrc.includes(`bvid=${alt.bvid}`), 'Switching Bilibili source must update iframe bvid');
+    }
+    await page.locator('#provider-youtube').click();
+    assert.equal(await page.locator('#bilibili-player').count(), 0, 'Switching back to YouTube must unload Bilibili iframe');
+    assert.equal(await page.evaluate(() => localStorage.getItem('musphere-provider')), 'youtube');
+    assert.equal(await page.locator('#youtube-player').isVisible(), true);
+
+    // Composer filter (Radix Select)
+    await page.locator('#search').fill('');
+    await selectRadixOption(page, '#composer', /^Mitsukiyo$/);
+    assert.ok((await page.locator('#track-list .track-row').count()) > 0);
+    await selectRadixOption(page, '#composer', 'All credits');
+    await page.locator('#close-library').click();
+
+    // View mode dropdown (Music similarity active; Game context & Melody similarity disabled)
+    await page.locator('#view').click();
+    assert.equal(await page.getByRole('option', { name: 'Game context (researching)' }).getAttribute('aria-disabled'), 'true');
+    assert.equal(await page.getByRole('option', { name: 'Melody similarity (researching)' }).getAttribute('aria-disabled'), 'true');
+    assert.equal(await page.getByRole('option', { name: /Measured properties/ }).count(), 0);
+    await page.getByRole('option', { name: 'Music similarity', exact: true }).click();
+    await page.locator('#fit').click();
+    assert.equal(
+      await page.locator('.data-bin').evaluateAll((ns) => ns.reduce((s, n) => s + Number(n.dataset.count), 0)),
+      expectedCount,
+    );
+
+    // Dialogs & Fullscreen via More menu
+    await page.locator('#more-menu').click();
+    await page.locator('#audit-button').click();
+    await page.locator('#audit').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+
+    await page.screenshot({ path: '/tmp/blue-musphere-desktop.png' });
+
+    // Responsive check across desktop/tablet/mobile portrait & landscape widths with unobstructed >=200x200 player
+    for (const [width, height] of [
+      [900, 844],
+      [700, 844],
+      [430, 932],
+      [390, 844],
+      [375, 667],
+      [320, 844],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(140);
+      const dimensions = await page.locator('#youtube-player').boundingBox();
+      assert.ok(
+        dimensions && dimensions.width >= 200 && dimensions.height >= 200,
+        `Player must remain >=200x200 at ${width}x${height} (got ${JSON.stringify(dimensions)})`,
+      );
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        true,
+        `Viewport ${width}x${height} must not overflow horizontally`,
+      );
+      assert.equal(await page.locator('#fit').isVisible(), true, `#fit must be visible at ${width}x${height}`);
+      if (width < 768 && height > 500) {
+        const sheetBox = await page.locator('#inspector').boundingBox();
+        assert.ok(sheetBox && sheetBox.y >= 240, `Mobile split sheet must leave visible sky at ${width}x${height} (y=${sheetBox?.y})`);
+        assert.equal(await page.locator('footer.player').getAttribute('aria-hidden'), 'true', `TransportDock must not duplicate mobile sheet at ${width}x${height}`);
+      }
+    }
+
+    await page.screenshot({ path: '/tmp/blue-musphere-mobile.png' });
+    assert.ok(apiRequests >= 2, 'Player must recover after the first API request fails');
+    assert.deepEqual(errors, []);
+    console.log(JSON.stringify({ ...result, canvasCoverage, darkModeTested: true, pageErrors: errors }, null, 2));
+
+    const video = page.video();
+    await context.close();
+    if (video) console.log('Motion recording:', await video.path());
+  } finally {
+    await browser.close();
+  }
+})();
