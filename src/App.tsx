@@ -325,7 +325,7 @@ export function App() {
         cueWithSource(stateRef.current.sourceFor(track, activeProvider));
       }
     } else {
-      audioRef.current?.pause();
+      if (!localAudioMode) audioRef.current?.pause();
       biliRef.current?.unload(true);
     }
   }, [inspectorOpen, loadProviderInventory]);
@@ -557,6 +557,8 @@ export function App() {
     if (!player) return;
     if (!player.paused) {
       player.pause();
+    } else if (localAudioMode && player.source) {
+      player.play();
     } else {
       playTrack(stateRef.current.current || stateRef.current.selected);
     }
@@ -912,7 +914,7 @@ export function App() {
   }, [viewport.isSingleOverlay, viewport.isBottomSheet, libraryOpen, inspectorOpen, sheetExpanded]);
 
   // Show floating TransportDock on desktop & tablet; mobile & landscape fold quick transport into InspectorDrawer
-  const transportVisible = (inspectorOpen || playing) && !viewport.useInlineTransport;
+  const transportVisible = localAudioMode ? Boolean(current) : (inspectorOpen || playing) && !viewport.useInlineTransport;
 
   return (
     <TooltipProvider delayDuration={250}>

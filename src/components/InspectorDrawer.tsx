@@ -355,7 +355,12 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
       aria-hidden={!open}
       data-layout={viewportLayout}
       data-sheet-detent={isBottomSheet ? (sheetExpanded ? 'expanded' : 'split') : undefined}
-      style={sheetStyle}
+      style={{...sheetStyle, ...(localAudioMode ? {
+        bottom: 'calc(var(--safe-bottom) + 88px)',
+        ...(isBottomSheet || isLandscape ? {
+          maxHeight: 'calc(100dvh - var(--safe-top) - var(--safe-bottom) - 152px)',
+        } : {}),
+      } : {})}}
       className={cn(
         'panel-surface fixed z-25 flex flex-col overflow-hidden',
         !isDraggingSheet && 'transition-[transform,translate,opacity,height,visibility] duration-200 ease-out',
@@ -555,7 +560,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
             {/* Play Source + Inline Mobile Transport Row (ordered above video on desktop/tablet, directly below video on mobile/landscape) */}
             <div
               className={cn(
-                'flex items-center justify-between gap-2',
+                localAudioMode ? 'hidden' : 'flex items-center justify-between gap-2',
                 useInlineTransport ? 'order-2 mt-2' : 'order-1 mb-2',
               )}
             >
@@ -649,7 +654,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
             <div
               ref={videoFrameRef}
               className={cn(
-                'video-frame',
+                localAudioMode ? 'hidden' : 'video-frame',
                 useInlineTransport ? 'order-1' : 'order-2',
                 isBottomSheet && 'mx-auto max-w-[384px]',
               )}

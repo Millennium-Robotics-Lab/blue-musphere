@@ -9,7 +9,8 @@ export class LocalPlayback extends EventTarget {
 
   constructor(public container: string, public report: (message: string) => void) {
     super();
-    this.audio.controls = true;
+    this.audio.controls = false;
+    this.audio.hidden = true;
     this.audio.preload = 'metadata';
     this.audio.className = 'w-full';
     this.audio.setAttribute('aria-label', 'Original audio playback');
@@ -35,7 +36,6 @@ export class LocalPlayback extends EventTarget {
     this.source = source;
     const slot = document.getElementById(this.container);
     if (slot) {
-      slot.style.minHeight = '54px';
       slot.replaceChildren(this.audio);
     }
     if (!source) {

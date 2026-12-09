@@ -104,7 +104,7 @@ export const TransportDock = React.memo(function TransportDock({
             {current?.title || 'Choose a recording'}
           </strong>
           <small id="player-artist" className="block truncate text-[10px] text-[var(--ink-muted)]">
-            {activeSource ? `${providerLabel} · ${activeSource.channel}` : current ? 'No matching source' : 'Not playing'}
+            {activeSource ? (localAudioMode ? providerLabel : `${providerLabel} · ${activeSource.channel}`) : current ? 'No matching source' : 'Not playing'}
           </small>
         </span>
       </button>
