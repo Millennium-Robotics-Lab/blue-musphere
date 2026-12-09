@@ -293,7 +293,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
   const providerName = localAudioMode ? 'Original audio' : isBilibili ? 'Bilibili' : 'YouTube';
   const otherProvider: PlaybackProvider = isBilibili ? 'youtube' : 'bilibili';
   const otherProviderName = isBilibili ? 'YouTube' : 'Bilibili';
-  const showSourceChoice = candidates.length >= 2 || !sourceEntry?.selectedSource;
+  const showSourceChoice = !localAudioMode && (candidates.length >= 2 || !sourceEntry?.selectedSource);
   const embedRefused = !isBilibili && /\(Error (101|150)\)/.test(playbackStatus);
   const showSwitchSuggestion =
     !localAudioMode && otherProviderHasDirectSource && ((showRetry && !isBilibili) || (!activeSource && isBilibili));

@@ -67,7 +67,8 @@ if (audioDir) {
   const listeningDir = path.join(distDir, 'listen-local');
   await fs.cp(path.resolve(audioDir), listeningDir, { recursive: true });
   const html = (await fs.readFile(path.join(distDir, 'index.html'), 'utf8'))
-    .replace('<head>', '<head><base href="../"><meta name="robots" content="noindex, nofollow, noarchive">');
+    .replace('<head>', '<head><base href="../"><meta name="robots" content="noindex, nofollow, noarchive">')
+    .replace('</head>', `<script id="local-audio-sources" type="application/json">${(await fs.readFile(path.join(listeningDir, 'sources.json'), 'utf8')).replaceAll('<', '\\u003c')}</script></head>`);
   await fs.writeFile(path.join(listeningDir, 'index.html'), html);
 }
 

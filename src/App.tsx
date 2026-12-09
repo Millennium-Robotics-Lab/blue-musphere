@@ -255,7 +255,11 @@ export function App() {
     if (inflight) return inflight;
 
     const file = localAudioMode ? 'listen-local/sources.json' : target === 'bilibili' ? 'bilibili-sources.json' : 'youtube-sources.json';
-    const promise = fetch(assetUrl(file))
+    const embeddedSources = localAudioMode ? document.getElementById('local-audio-sources')?.textContent : null;
+    const response = embeddedSources
+      ? Promise.resolve(new Response(embeddedSources, { headers: { 'Content-Type': 'application/json' } }))
+      : fetch(assetUrl(file));
+    const promise = response
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(
@@ -300,7 +304,7 @@ export function App() {
           if (player && track && !player.source) {
             if (source) player.load(source, false);
             else {
-              setPlaybackStatus('No matching upload. Choose a related version explicitly to listen.');
+              setPlaybackStatus(localAudioMode ? 'Original audio unavailable for this recording.' : 'No matching upload. Choose a related version explicitly to listen.');
               setShowRetry(false);
             }
           }
@@ -308,7 +312,7 @@ export function App() {
       };
 
       if (track && !providerCacheRef.current[activeProvider]) {
-        setPlaybackStatus(activeProvider === 'bilibili' ? 'Loading Bilibili sources…' : 'Loading YouTube sources…');
+        setPlaybackStatus(localAudioMode ? 'Loading original audio…' : activeProvider === 'bilibili' ? 'Loading Bilibili sources…' : 'Loading YouTube sources…');
         setShowRetry(false);
         loadProviderInventory(activeProvider)
           .then((map) => cueWithSource(map.get(track.id)?.selectedSource ?? null))
@@ -317,7 +321,7 @@ export function App() {
               setPlaybackStatus(
                 activeProvider === 'bilibili'
                   ? 'Bilibili source inventory could not load.'
-                  : 'YouTube source inventory could not load.',
+                  : localAudioMode ? 'Original audio catalog could not load. Reload to retry.' : 'YouTube source inventory could not load.',
               );
             }
           });
@@ -339,7 +343,7 @@ export function App() {
       setCurrentId(track.id);
       const targetProvider = overrideProvider ?? stateRef.current.provider;
       if (overrideSource === undefined && !providerCacheRef.current[targetProvider]) {
-        setPlaybackStatus(targetProvider === 'bilibili' ? 'Loading Bilibili sources…' : 'Loading YouTube sources…');
+        setPlaybackStatus(localAudioMode ? 'Loading original audio…' : targetProvider === 'bilibili' ? 'Loading Bilibili sources…' : 'Loading YouTube sources…');
         setShowRetry(false);
         loadProviderInventory(targetProvider)
           .then((map) => {
@@ -354,7 +358,7 @@ export function App() {
               setPlaybackStatus(
                 targetProvider === 'bilibili'
                   ? 'Bilibili source inventory could not load.'
-                  : 'YouTube source inventory could not load.',
+                  : localAudioMode ? 'Original audio catalog could not load. Reload to retry.' : 'YouTube source inventory could not load.',
               );
             }
           });
@@ -377,7 +381,7 @@ export function App() {
         biliRef.current?.unload(false);
         audioRef.current?.load(source, shouldPlay);
         if (!source) {
-          setPlaybackStatus('No matching upload. Choose a related version explicitly to listen.');
+          setPlaybackStatus(localAudioMode ? 'Original audio unavailable for this recording.' : 'No matching upload. Choose a related version explicitly to listen.');
           setShowRetry(false);
         }
       }
@@ -484,7 +488,7 @@ export function App() {
               setPlaybackStatus(
                 nextProvider === 'bilibili'
                   ? 'Bilibili source inventory could not load.'
-                  : 'YouTube source inventory could not load.',
+                  : localAudioMode ? 'Original audio catalog could not load. Reload to retry.' : 'YouTube source inventory could not load.',
               );
               setShowRetry(false);
             });
