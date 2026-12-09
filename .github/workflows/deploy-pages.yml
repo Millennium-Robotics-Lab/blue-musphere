@@ -30,7 +30,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Download original audio bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .local/pages-audio
+          gh release download audio-library-v1 --repo "$GITHUB_REPOSITORY" --pattern audio-library.tar --dir .local
+          tar -xf .local/audio-library.tar -C .local/pages-audio
+
       - name: Typecheck and test
+        env:
+          PAGES_AUDIO_DIR: .local/pages-audio
         run: |
           npm run typecheck
           npm run build:pages

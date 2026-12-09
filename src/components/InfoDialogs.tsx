@@ -178,8 +178,8 @@ export function InfoDialogs({
             </div>
             <p className="border-t border-[var(--border)] pt-3 text-xs leading-relaxed text-[var(--ink-muted)]">
               Unofficial fan project, not affiliated with or endorsed by NEXON Games or Yostar. Blue Archive music,
-              titles, and the night sky background belong to their respective rights holders. Playback is streamed via
-              embedded YouTube and Bilibili players; this site does not host or redistribute audio files.
+              titles, and the night sky background belong to their respective rights holders. The default page uses
+              embedded YouTube and Bilibili players. The original audio version streams audio files directly.
             </p>
           </div>
         </DialogContent>

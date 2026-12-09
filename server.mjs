@@ -17,8 +17,33 @@ export const server = http.createServer((req,res) => {
   if (!['GET','HEAD'].includes(req.method)) {res.writeHead(405); return res.end();}
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url,'http://localhost').pathname); } catch {res.writeHead(400);return res.end();}
-  const file = path.resolve(root,'public',pathname === '/' ? 'index.html' : '.'+pathname);
-  if (!file.startsWith(path.join(root,'public')+path.sep) || pathname.startsWith('/audio/')) {res.writeHead(404);return res.end();}
+  if (pathname === '/listen-local') {res.writeHead(302, {Location:'/listen-local/'});return res.end();}
+  const local = pathname.startsWith('/listen-local/');
+  if (local) res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
+  let file;
+  if (local && pathname.startsWith('/listen-local/audio/')) {
+    let files;
+    try {files = JSON.parse(fs.readFileSync(path.join(root,'.local/audio-files.json'),'utf8'));} catch {res.writeHead(404);return res.end();}
+    const id = pathname.slice('/listen-local/audio/'.length);
+    file = Object.hasOwn(files,id) ? files[id] : null;
+    if (typeof file !== 'string' || !path.isAbsolute(file)) {res.writeHead(404);return res.end();}
+  } else if (pathname === '/listen-local/sources.json') {
+    let files;
+    try {files = JSON.parse(fs.readFileSync(path.join(root,'.local/audio-files.json'),'utf8'));} catch {res.writeHead(404);return res.end();}
+    const tracks = Object.entries(files).filter(([,file])=>typeof file === 'string' && fs.existsSync(file)).map(([id])=>({trackId:id,selectedSource:{videoId:id,url:`/listen-local/audio/${encodeURIComponent(id)}`,title:id,channel:'Original audio',sourceType:'local'},candidates:[]}));
+    const body = JSON.stringify({version:1,tracks});
+    res.writeHead(200,{'Content-Type':types['.json'],'Content-Length':Buffer.byteLength(body),'Cache-Control':'no-store'});
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  } else {
+    if (local && pathname !== '/listen-local/') {res.writeHead(404);return res.end();}
+    file = path.resolve(root,'public',pathname === '/' || local ? 'index.html' : '.'+pathname);
+    if (!file.startsWith(path.join(root,'public')+path.sep) || pathname.startsWith('/audio/')) {res.writeHead(404);return res.end();}
+  }
+  if (pathname === '/listen-local/') {
+    const html = fs.readFileSync(file,'utf8').replace('<head>','<head><base href="/"><meta name="robots" content="noindex, nofollow, noarchive">');
+    res.writeHead(200,{'Content-Type':types['.html'],'Cache-Control':'no-store'});
+    return res.end(req.method === 'HEAD' ? undefined : html);
+  }
   fs.stat(file,(error,stat)=>{
     if (error || !stat.isFile()) {res.writeHead(404);return res.end('File not found');}
     const ext = path.extname(file);

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { localAudioMode } from '@/lib/local-playback';
 import {
   ChevronDown,
   ChevronUp,
@@ -289,15 +290,15 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
   );
 
   const isBilibili = provider === 'bilibili';
-  const providerName = isBilibili ? 'Bilibili' : 'YouTube';
+  const providerName = localAudioMode ? 'Original audio' : isBilibili ? 'Bilibili' : 'YouTube';
   const otherProvider: PlaybackProvider = isBilibili ? 'youtube' : 'bilibili';
   const otherProviderName = isBilibili ? 'YouTube' : 'Bilibili';
   const showSourceChoice = candidates.length >= 2 || !sourceEntry?.selectedSource;
   const embedRefused = !isBilibili && /\(Error (101|150)\)/.test(playbackStatus);
   const showSwitchSuggestion =
-    otherProviderHasDirectSource && ((showRetry && !isBilibili) || (!activeSource && isBilibili));
+    !localAudioMode && otherProviderHasDirectSource && ((showRetry && !isBilibili) || (!activeSource && isBilibili));
 
-  const sourceKindText = activeSource
+  const sourceKindText = localAudioMode ? 'Original audio file' : activeSource
     ? `${activeSource.sourceType === 'official' ? 'Official' : 'Community'}: ${activeSource.channel}${
         isBilibili && activeSource.page && activeSource.page > 1 ? ` · P${activeSource.page}` : ''
       }${activeSource.relatedOnly ? ' · related version' : ''}`
@@ -313,7 +314,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
         ? 'Placeholder title; imported credit'
         : 'Title and credit imported; not independently verified';
 
-  const sourceWarningText = activeSource
+  const sourceWarningText = localAudioMode ? 'Plays the original audio file directly.' : activeSource
     ? [...(activeSource.warnings || []), 'Audio identity and regional availability are unverified.'].join(' ')
     : sourceEntry?.selectedSource
       ? 'Choose an upload to listen.'
@@ -321,7 +322,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
           otherProviderHasDirectSource ? `, or switch to ${otherProviderName}` : ''
         }.`;
 
-  const sourceNotesText = [
+  const sourceNotesText = localAudioMode ? 'Original audio playback.' : [
     ...(sourceEntry?.notes || []),
     `Sources are metadata matches, not verified audio matches. Source labels describe the researched uploader and do not establish upload permission. Measurements describe the original files, not the ${providerName} audio.`,
   ].join(' ');
@@ -564,7 +565,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
               <div
                 role="group"
                 aria-label="Play source"
-                className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 shrink-0"
+                className={cn('rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 shrink-0', localAudioMode ? 'hidden' : 'inline-flex')}
               >
                 <button
                   id="provider-youtube"

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { localAudioMode } from '@/lib/local-playback';
 import { ListMusic, Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import type { YouTubePlayback } from '../../public/youtube-player.js';
 import type { PlaybackProvider, Track, VideoSource } from '@/types';
@@ -71,7 +72,7 @@ export const TransportDock = React.memo(function TransportDock({
   }, [audioRef, current, isBilibili, activeSource]);
 
   const progress = !isBilibili && duration > 0 ? Math.min(100, Math.max(0, (elapsed / duration) * 100)) : 0;
-  const providerLabel = isBilibili ? 'Bilibili' : 'YouTube';
+  const providerLabel = localAudioMode ? 'Original audio' : isBilibili ? 'Bilibili' : 'YouTube';
 
   return (
     <footer

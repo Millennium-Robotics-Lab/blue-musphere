@@ -29,6 +29,22 @@ test('static serving supports HEAD and ranges but exposes no audio or private fi
  for(const file of ['/audio/ba-bgm-1-original','/.local/audio-files.json','/%2e%2e%2fpackage.json'])assert.equal((await fetch(url+file)).status,404);
  assert.equal((await fetch(url,{method:'POST'})).status,405);
 });
+test('unlisted listening route streams mapped audio without exposing filesystem paths',async()=>{
+ const page=await fetch(`${url}/listen-local/`);
+ assert.equal(page.status,200);
+ assert.match(page.headers.get('x-robots-tag'),/noindex/);
+ assert.match(await page.text(),/<base href="\/">/);
+ const inventory=await fetch(`${url}/listen-local/sources.json`);
+ if(inventory.status===404)return;
+ const data=await inventory.json();
+ assert.ok(data.tracks.length>0);
+ assert.ok(!JSON.stringify(data).includes('/home/'));
+ const audio=await fetch(url+data.tracks[0].selectedSource.url,{headers:{Range:'bytes=0-31'}});
+ assert.equal(audio.status,206);
+ assert.match(audio.headers.get('content-type'),/^audio\//);
+ assert.equal((await audio.arrayBuffer()).byteLength,32);
+ for(const id of ['missing','constructor','%2e%2e%2fpackage.json'])assert.equal((await fetch(`${url}/listen-local/audio/${id}`)).status,404);
+});
 test('portable startup needs only server.mjs and public, without the local pipeline',async()=>{
  const fs=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');
  const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { LocalPlayback, localAudioMode } from '@/lib/local-playback';
 import { YouTubePlayback } from '../public/youtube-player.js';
 import { BilibiliPlayback } from '../public/bilibili-player.js';
 import { canonicalRecordingId, isCanonicalRecording } from '../public/recording-aliases.js';
@@ -28,6 +29,7 @@ function loadSavedSet(): Set<string> {
 }
 
 function loadProvider(): PlaybackProvider {
+  if (localAudioMode) return 'youtube';
   try {
     return localStorage.getItem('musphere-provider') === 'bilibili' ? 'bilibili' : 'youtube';
   } catch {
@@ -72,7 +74,7 @@ export function App() {
   const [autoplay, setAutoplay] = React.useState(false);
   const [volume, setVolume] = React.useState(0.65);
   const [playbackStatus, setPlaybackStatus] = React.useState(() =>
-    loadProvider() === 'bilibili'
+    localAudioMode ? 'Choose a recording to listen to original audio.' : loadProvider() === 'bilibili'
       ? 'Choose a source to listen on Bilibili.'
       : 'Choose a source to listen on YouTube.',
   );
@@ -175,7 +177,8 @@ export function App() {
 
   // Initialize single persistent YouTubePlayback & BilibiliPlayback instances
   React.useEffect(() => {
-    const player = new YouTubePlayback('youtube-player', (message: string) => {
+    const Playback = localAudioMode ? LocalPlayback : YouTubePlayback;
+    const player = new Playback('youtube-player', (message: string) => {
       if (stateRef.current.provider !== 'youtube') return;
       setPlaybackStatus(message);
       setShowRetry(RETRY_REGEX.test(message));
@@ -227,6 +230,7 @@ export function App() {
 
   // Pause YouTube playback if <50% of the player is visible within the page
   React.useEffect(() => {
+    if (localAudioMode) return;
     const frame = videoFrameRef.current;
     if (!frame) return;
     const observer = new IntersectionObserver(
@@ -250,7 +254,7 @@ export function App() {
     const inflight = providerPromiseRef.current[target];
     if (inflight) return inflight;
 
-    const file = target === 'bilibili' ? 'bilibili-sources.json' : 'youtube-sources.json';
+    const file = localAudioMode ? 'listen-local/sources.json' : target === 'bilibili' ? 'bilibili-sources.json' : 'youtube-sources.json';
     const promise = fetch(assetUrl(file))
       .then(async (res) => {
         if (!res.ok) {

@@ -13,6 +13,14 @@ npm start
 
 Open http://127.0.0.1:4321. Set `PORT` to use another port. The server binds to loopback.
 
+The unlisted local audio version is at http://127.0.0.1:4321/listen-local/.
+It streams original files from `.local/audio-files.json` with seeking support.
+The live version is https://millennium-robotics-lab.github.io/blue-musphere/listen-local/.
+GitHub Pages downloads the `audio-library-v1` release bundle during deployment.
+To rebuild the bundle, run `node scripts/package-pages-audio.mjs`.
+To stage it locally, set `PAGES_AUDIO_DIR=.local/pages-audio` with `npm run build:pages`.
+The path has no navigation link and requests no indexing. It does not require authentication.
+
 For UI development with Vite HMR and production builds:
 
 ```sh
@@ -21,7 +29,7 @@ npm run build       # Build UI bundle into public/
 npm run build:pages # Build and stage static GitHub Pages output in dist/
 ```
 
-Startup and playback do not require local audio, `.local/`, Python, FFmpeg, or a measurement/import run. The site is purely static (`public/` locally, `dist/` on GitHub Pages). It does not upload, proxy, download, or serve recordings. YouTube and Bilibili playback require internet access.
+Default-site startup and playback do not require local audio, `.local/`, Python, FFmpeg, or a measurement/import run. The site is purely static (`public/` locally, `dist/` on GitHub Pages). The default site does not serve recordings. The optional local listening path streams files from this machine. YouTube and Bilibili playback require internet access.
 
 ## Deployment (GitHub Pages)
 
@@ -99,4 +107,4 @@ Stars use tapered four-point shapes, a white center, and blurred composer-colore
 
 Source code and scripts in this repository are licensed under the [MIT License](LICENSE).
 
-Blue Musphere is an unofficial fan project and is not affiliated with, endorsed by, or sponsored by NEXON Games or Yostar. Blue Archive music, titles, and the night sky background belong to their respective rights holders. All audio playback occurs through official YouTube and Bilibili embedded players; no recordings are hosted or redistributed by this repository or website.
+Blue Musphere is an unofficial fan project and is not affiliated with, endorsed by, or sponsored by NEXON Games or Yostar. Blue Archive music, titles, and the night sky background belong to their respective rights holders. The public site plays audio through YouTube and Bilibili embedded players. The optional local listening path streams original files from this machine. Audio files are stored in a release bundle and included under the unlisted listening path during deployment.

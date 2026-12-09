@@ -62,6 +62,15 @@ for (const dir of OPTIONAL_DIRS) {
 
 await fs.writeFile(path.join(distDir, '.nojekyll'), '');
 
+const audioDir = process.env.PAGES_AUDIO_DIR;
+if (audioDir) {
+  const listeningDir = path.join(distDir, 'listen-local');
+  await fs.cp(path.resolve(audioDir), listeningDir, { recursive: true });
+  const html = (await fs.readFile(path.join(distDir, 'index.html'), 'utf8'))
+    .replace('<head>', '<head><base href="../"><meta name="robots" content="noindex, nofollow, noarchive">');
+  await fs.writeFile(path.join(listeningDir, 'index.html'), html);
+}
+
 async function dirSize(target) {
   let total = 0;
   for (const entry of await fs.readdir(target, { withFileTypes: true })) {
