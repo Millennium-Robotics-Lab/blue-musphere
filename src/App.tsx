@@ -417,7 +417,9 @@ export function App() {
   const selectTrack = React.useCallback(
     (track: Track, shouldPlay = false, openPanel = shouldPlay) => {
       setSelectedId(track.id);
-      window.history.replaceState(null, '', `#${encodeURIComponent(track.id)}`);
+      const trackUrl = new URL(window.location.href);
+      trackUrl.hash = encodeURIComponent(track.id);
+      window.history.replaceState(null, '', trackUrl.href);
       if (openPanel) {
         inspectorOpenRef.current = true;
         setInspectorOpen(true);
