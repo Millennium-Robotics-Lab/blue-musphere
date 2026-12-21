@@ -62,6 +62,12 @@ for (const dir of OPTIONAL_DIRS) {
 
 await fs.writeFile(path.join(distDir, '.nojekyll'), '');
 
+// Only the Pages build includes analytics. Both variants share the same base URL.
+await fs.copyFile(path.join(root, 'scripts', 'visitor-count.js'), path.join(distDir, 'visitor-count.js'));
+const indexPath = path.join(distDir, 'index.html');
+const indexHtml = await fs.readFile(indexPath, 'utf8');
+await fs.writeFile(indexPath, indexHtml.replace('</body>', '<script async src="./visitor-count.js"></script>\n  </body>'));
+
 const audioDir = process.env.PAGES_AUDIO_DIR;
 if (audioDir) {
   const listeningDir = path.join(distDir, 'listen-local');

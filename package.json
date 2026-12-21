@@ -11,7 +11,7 @@
     "build:pages": "node scripts/build-atlas.mjs && vite build && node scripts/stage-pages.mjs",
     "typecheck": "tsc --noEmit",
     "start": "node server.mjs",
-    "test": "node --test tests/credits.test.mjs tests/map-layout.test.mjs tests/server.test.mjs tests/youtube.test.mjs tests/bilibili.test.mjs tests/music-layout.test.mjs tests/recording-aliases.test.mjs",
+    "test": "node --test tests/credits.test.mjs tests/map-layout.test.mjs tests/server.test.mjs tests/youtube.test.mjs tests/bilibili.test.mjs tests/music-layout.test.mjs tests/recording-aliases.test.mjs tests/visitor-count.test.mjs",
     "check": "node --check public/app.js && node --check public/youtube-player.js && node --check public/bilibili-player.js && node --check server.mjs",
     "build:bilibili-sources": "node scripts/build-bilibili-sources.mjs",
     "measure": "node scripts/prepare-audio.mjs && uv run scripts/measure-audio.py",
