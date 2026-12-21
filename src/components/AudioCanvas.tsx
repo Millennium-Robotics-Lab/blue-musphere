@@ -49,6 +49,7 @@ interface BinNodeEntry {
 }
 
 interface SceneState {
+  isDark: boolean;
   view: ViewMode;
   filtered: Track[];
   filteredIds: Set<string>;
@@ -117,6 +118,8 @@ export const AudioCanvas = React.memo(
     const svgRef = React.useRef<SVGSVGElement>(null);
     const connectionsRef = React.useRef<SVGGElement>(null);
     const pointsRef = React.useRef<SVGGElement>(null);
+    const ambientLabelsRef = React.useRef<SVGGElement>(null);
+    const skipLabelsAfter = React.useRef(Infinity);
     const labelsRef = React.useRef<SVGGElement>(null);
     const tooltipRef = React.useRef<HTMLDivElement>(null);
     const toolsRef = React.useRef<HTMLDivElement>(null);
@@ -238,6 +241,13 @@ export const AudioCanvas = React.memo(
     const pointersRef = React.useRef<Map<number, { x: number; y: number }>>(new Map());
     const suppressClickRef = React.useRef(false);
     const rafIdRef = React.useRef<number | null>(null);
+    const wheelFrameRef = React.useRef<number | null>(null);
+    const wheelTargetRef = React.useRef<{ k: number; cx: number; cy: number } | null>(null);
+    const stopWheelZoom = React.useCallback(() => {
+      if (wheelFrameRef.current !== null) cancelAnimationFrame(wheelFrameRef.current);
+      wheelFrameRef.current = null;
+      wheelTargetRef.current = null;
+    }, []);
 
     const refreshHudGeometry = React.useCallback(() => {
       const wrapEl = wrapRef.current;
@@ -334,7 +344,7 @@ export const AudioCanvas = React.memo(
       sceneLevelRef.current = resolution.level;
 
       const existing = sceneRef.current;
-      if (existing && existing.view === currentView && existing.filtered === currentFiltered) {
+      if (existing && existing.isDark === isDark && existing.view === currentView && existing.filtered === currentFiltered) {
         existing.level = resolution.level;
         return existing;
       }
@@ -369,6 +379,23 @@ export const AudioCanvas = React.memo(
         isolation.set(bins[i].members[0].track.id, minD2);
       }
 
+      // Transparent padding can overlap another marker. Resolve those hits in map coordinates.
+      function nearestTrack(event: MouseEvent, fallback: Track) {
+        const { x, y, k } = transformRef.current;
+        const px = (event.clientX - x) / k;
+        const py = (event.clientY - y) / k;
+        let nearest = fallback;
+        let distance = Infinity;
+        for (const point of worldPoints) {
+          const d = (point.x - px) ** 2 + (point.y - py) ** 2;
+          if (d < distance) {
+            nearest = point.track;
+            distance = d;
+          }
+        }
+        return nearest;
+      }
+
       for (const bin of bins) {
         const track = bin.members[0].track;
         const group = svgEl('g', {
@@ -380,30 +407,41 @@ export const AudioCanvas = React.memo(
 
         const composer = track.composer;
         const hitTarget = svgEl('circle', { cx: 0, cy: 0, r: 12, class: 'hit-target' }) as SVGCircleElement;
-        group.append(
-          hitTarget,
-          svgEl('circle', { cx: 0, cy: 0, r: 9.5, class: 'star-glow', fill: `url(#${composerGlowId(composer)})` }),
-          svgEl('path', { d: GEM_ORDINAL_PATH, class: 'star-ordinal', fill: composerColor(composer) }),
-          svgEl('path', {
-            d: GEM_CARDINAL_PATH,
-            class: 'single-point',
-            style: `--composer-color:${composerColor(composer)}`,
-            'data-track-id': track.id,
-          }),
-          svgEl('path', { d: GEM_SHADE_PATH, class: 'star-facet-shade' }),
-          svgEl('path', { d: GEM_LIGHT_PATH, class: 'star-facet-light' }),
-          svgEl('path', { d: GEM_TABLE_PATH, class: 'star-table' }),
-        );
+        const marker = svgEl('path', {
+          d: isDark ? GEM_CARDINAL_PATH : 'M0 -4.8 4.8 0 0 4.8 -4.8 0Z',
+          class: 'single-point',
+          style: `--composer-color:${composerColor(composer)}`,
+          'data-track-id': track.id,
+        });
+        group.append(hitTarget);
+        if (isDark) {
+          group.append(
+            svgEl('circle', { r: 9.5, class: 'star-glow', fill: `url(#${composerGlowId(composer)})` }),
+            svgEl('path', { d: GEM_ORDINAL_PATH, class: 'star-ordinal', fill: composerColor(composer) }),
+            marker,
+            svgEl('path', { d: GEM_SHADE_PATH, class: 'star-facet-shade' }),
+            svgEl('path', { d: GEM_LIGHT_PATH, class: 'star-facet-light' }),
+            svgEl('path', { d: GEM_TABLE_PATH, class: 'star-table' }),
+          );
+        } else {
+          group.append(
+            svgEl('circle', { r: 6.6, class: 'node-rim', stroke: composerColor(composer) }),
+            marker,
+          );
+        }
 
-        group.addEventListener('click', () => {
-          if (!suppressClickRef.current) propsRef.current.onSelectTrack(track, true);
+        const resolveTrack = (event: MouseEvent) =>
+          event.target === hitTarget ? nearestTrack(event, track) : track;
+        group.addEventListener('click', (event) => {
+          if (!suppressClickRef.current) propsRef.current.onSelectTrack(resolveTrack(event), true);
         });
 
         group.addEventListener('pointermove', (event) => {
           if (event.pointerType === 'touch') return;
           if (dragRef.current && suppressClickRef.current) return;
+          const hovered = resolveTrack(event);
           showTooltip(
-            `${track.title}\n${track.composer}\nSelect to hear this recording and explore similar music.`,
+            `${hovered.title}\n${hovered.composer}\nSelect to hear this recording and explore similar music.`,
             event,
           );
         });
@@ -413,6 +451,7 @@ export const AudioCanvas = React.memo(
       }
 
       const nextScene: SceneState = {
+        isDark,
         view: currentView,
         filtered: currentFiltered,
         filteredIds,
@@ -423,7 +462,7 @@ export const AudioCanvas = React.memo(
       };
       sceneRef.current = nextScene;
       return nextScene;
-    }, [hideTooltip, positionOf, showTooltip]);
+    }, [hideTooltip, isDark, positionOf, showTooltip]);
 
     const measureLabel = React.useCallback((track: Track, isSelected: boolean, hasDuplicate: boolean, maxWidth: number) => {
       const bucket = Math.floor(maxWidth / 20) * 20;
@@ -475,22 +514,25 @@ export const AudioCanvas = React.memo(
           propsRef.current;
         const connectionsEl = connectionsRef.current;
         const labelsEl = labelsRef.current;
-        if (!connectionsEl || !labelsEl) return;
+        const ambient = ambientLabelsRef.current;
+        if (!connectionsEl || !labelsEl || !ambient) return;
 
         const transform = transformRef.current;
         const screenPosition = (t: Track) => {
           const p = positionOf(t);
           return p ? { x: p.x * transform.k + transform.x, y: p.y * transform.k + transform.y } : null;
         };
-        const inBounds = (p: Point2D) =>
+        const inLabelBounds = (p: Point2D) =>
           p.x >= bounds.left && p.x <= bounds.right && p.y >= bounds.top && p.y <= bounds.bottom;
 
         const markers = bins.map((bin) =>
           bin.members.length === 1 ? { ...bin.members[0], radius: bin.radius } : { x: bin.x, y: bin.y, radius: bin.radius },
         );
         const candidates: Array<Point2D & { track: Track; isolation: number }> = [];
+        // Once the fade finishes, only the selected label needs placement.
+        const selectedOnly = performance.now() >= skipLabelsAfter.current;
         for (const bin of bins) {
-          if (bin.members.length === 1) {
+          if (bin.members.length === 1 && !selectedOnly) {
             const m = bin.members[0];
             candidates.push({ ...m, isolation: scene.isolation.get(m.track.id) ?? 1e12 });
           }
@@ -499,14 +541,17 @@ export const AudioCanvas = React.memo(
         // Selected track beacon + subtle neighbor affinity rays
         if (sel && scene.filteredIds.has(sel.id) && positionOf(sel)) {
           const point = screenPosition(sel);
-          if (point && inBounds(point)) {
+          if (point) {
+            // Let the SVG viewport clip the four lines. Either endpoint can be
+            // offscreen while part of the connection is still visible.
+            const markerVisible = (id: string) => scene.nodes.get(id)?.group.isConnected;
             const connFrag = document.createDocumentFragment();
             for (const neighborId of sel.neighbors.slice(0, 4)) {
               if (!scene.filteredIds.has(neighborId)) continue;
               const neighbor = idMap.get(neighborId);
               if (!neighbor) continue;
               const np = screenPosition(neighbor);
-              if (np && inBounds(np)) {
+              if (np) {
                 connFrag.append(
                   svgEl('line', {
                     x1: point.x,
@@ -516,6 +561,7 @@ export const AudioCanvas = React.memo(
                     class: 'neighbor-ray',
                   }),
                 );
+                if (!markerVisible(neighborId)) continue;
                 const endpoint = svgEl('g', {
                   transform: `translate(${np.x} ${np.y}) scale(${starScale(transform.k)})`,
                 });
@@ -524,16 +570,18 @@ export const AudioCanvas = React.memo(
               }
             }
 
-            const beacon = svgEl('g', { transform: `translate(${point.x} ${point.y}) scale(${starScale(transform.k)})` });
-            beacon.append(
-              svgEl('circle', { cx: 0, cy: 0, r: 12, class: 'selected-halo', fill: `url(#${composerGlowId(sel.composer)})` }),
-              svgEl('circle', { cx: 0, cy: 0, r: 10.2, class: 'selected-ring' }),
-              svgEl('path', { d: 'M0 -8.4 V-10.8 M8.4 0 H10.8 M0 8.4 V10.8 M-8.4 0 H-10.8', class: 'selected-ticks' }),
-            );
-            connFrag.append(beacon);
+            if (markerVisible(sel.id)) {
+              const beacon = svgEl('g', { transform: `translate(${point.x} ${point.y}) scale(${starScale(transform.k)})` });
+              beacon.append(
+                svgEl('circle', { cx: 0, cy: 0, r: 12, class: 'selected-halo', fill: `url(#${composerGlowId(sel.composer)})` }),
+                svgEl('circle', { cx: 0, cy: 0, r: 10.2, class: 'selected-ring' }),
+                svgEl('path', { d: 'M0 -8.4 V-10.8 M8.4 0 H10.8 M0 8.4 V10.8 M-8.4 0 H-10.8', class: 'selected-ticks' }),
+              );
+              connFrag.append(beacon);
+            }
             connectionsEl.append(connFrag);
 
-            if (!candidates.some((p) => p.track.id === sel.id)) {
+            if (inLabelBounds(point) && !candidates.some((p) => p.track.id === sel.id)) {
               candidates.push({ ...point, track: sel, isolation: 1e12 });
             }
           }
@@ -644,8 +692,9 @@ export const AudioCanvas = React.memo(
             textNode.append(full);
           }
 
-          if (textNode.parentNode !== labelsEl) {
-            labelsEl.append(textNode);
+          const layer = label.selected ? labelsEl : ambient;
+          if (textNode.parentNode !== layer) {
+            layer.append(textNode);
           }
         }
       },
@@ -672,11 +721,14 @@ export const AudioCanvas = React.memo(
 
       connectionsEl.replaceChildren();
 
-      const visibleBins: Array<HexBin & { radius: number }> = [];
+      const labelBins: Array<HexBin & { radius: number }> = [];
       const k = transform.k;
       const tx = transform.x;
       const ty = transform.y;
       const scale = starScale(k);
+      const { w, h } = sizeRef.current;
+      // The selection halo extends 12 marker units beyond the center.
+      const margin = 12 * scale;
       const baseHitRadius = propsRef.current.isCoarsePointer || propsRef.current.viewportLayout === 'mobile' ? 17 : 11;
       const hitRadiusStr = String(Math.max(8, baseHitRadius / scale));
 
@@ -686,7 +738,6 @@ export const AudioCanvas = React.memo(
       // Couple the night sky backdrop to camera pan & zoom (smooth depth parallax, never exposes edges)
       const skyEl = skyRef.current;
       if (skyEl) {
-        const { w, h } = sizeRef.current;
         const ext = propsRef.current.fullWorldExtent;
         const availW = Math.max(120, bounds.right - bounds.left - 48);
         const availH = Math.max(120, bounds.bottom - bounds.top - 48);
@@ -714,7 +765,7 @@ export const AudioCanvas = React.memo(
         const entry = scene.nodes.get(bin.key)!;
         const group = entry.group;
 
-        if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
+        if (x < -margin || x > w + margin || y < -margin || y > h + margin) {
           if (group.parentNode) group.remove();
           continue;
         }
@@ -731,7 +782,9 @@ export const AudioCanvas = React.memo(
           pointsEl.append(group);
         }
 
-        visibleBins.push({
+        // Reserve toolbar and player space for labels only.
+        if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
+        labelBins.push({
           ...bin,
           x,
           y,
@@ -741,7 +794,7 @@ export const AudioCanvas = React.memo(
       }
 
       const labelBounds = visibleCanvasBounds();
-      drawTrackLabels(scene, visibleBins, labelBounds);
+      drawTrackLabels(scene, labelBins, labelBounds);
     }, [currentScene, drawTrackLabels, plotBounds, visibleCanvasBounds]);
 
     const applyTransform = React.useCallback(
@@ -782,6 +835,7 @@ export const AudioCanvas = React.memo(
     }, [plotBounds]);
 
     const fit = React.useCallback(() => {
+      stopWheelZoom();
       sceneLevelRef.current = null;
       const { filtered: currentFiltered } = propsRef.current;
       const points = currentFiltered.map(positionOf).filter((p): p is Point2D => Boolean(p));
@@ -813,10 +867,11 @@ export const AudioCanvas = React.memo(
         y: (bounds.top + bounds.bottom) / 2 - ((ymin + ymax) / 2) * k,
       });
       applyTransform(false);
-    }, [applyTransform, clampCamera, getZoomBounds, positionOf, visibleCanvasBounds]);
+    }, [applyTransform, clampCamera, getZoomBounds, positionOf, stopWheelZoom, visibleCanvasBounds]);
 
     const zoom = React.useCallback(
       (factor: number, cx = sizeRef.current.w / 2, cy = sizeRef.current.h / 2, deferToFrame = false) => {
+        stopWheelZoom();
         const prev = transformRef.current;
         const { min, max } = getZoomBounds();
         const k = clampZoom(prev.k * factor, min, max);
@@ -828,10 +883,11 @@ export const AudioCanvas = React.memo(
         });
         applyTransform(deferToFrame);
       },
-      [applyTransform, clampCamera, getZoomBounds],
+      [applyTransform, clampCamera, getZoomBounds, stopWheelZoom],
     );
 
     const locateSelected = React.useCallback(() => {
+      stopWheelZoom();
       const sel = propsRef.current.selected;
       const p = sel ? positionOf(sel) : undefined;
       if (!p) {
@@ -847,7 +903,7 @@ export const AudioCanvas = React.memo(
         y: (vis.top + vis.bottom) / 2 - p.y * k,
       });
       applyTransform(false);
-    }, [applyTransform, clampCamera, getZoomBounds, positionOf, visibleCanvasBounds]);
+    }, [applyTransform, clampCamera, getZoomBounds, positionOf, stopWheelZoom, visibleCanvasBounds]);
 
     React.useImperativeHandle(
       ref,
@@ -873,6 +929,7 @@ export const AudioCanvas = React.memo(
       const observer = new ResizeObserver((entries) => {
         const rect = entries[0]?.contentRect;
         if (!rect) return;
+        stopWheelZoom();
         const prior = sizeRef.current;
         sizeRef.current = { w: rect.width, h: rect.height };
         refreshHudGeometry();
@@ -899,7 +956,7 @@ export const AudioCanvas = React.memo(
         observer.disconnect();
         if (rafIdRef.current !== null) cancelAnimationFrame(rafIdRef.current);
       };
-    }, [applyTransform, clampCamera, fit, getZoomBounds, refreshHudGeometry]);
+    }, [applyTransform, clampCamera, fit, getZoomBounds, refreshHudGeometry, stopWheelZoom]);
 
     // Initial fit once library loads
     const didInitialFitRef = React.useRef(false);
@@ -978,10 +1035,39 @@ export const AudioCanvas = React.memo(
       renderMap();
     }, [filtered, selected, current, isDark, library, viewportLayout, isCoarsePointer, inspectorOpen, libraryOpen, sheetExpanded, renderMap]);
 
-    // Direct pointer & wheel navigation on #map (rAF-coalesced for trusted high-Hz devices, sync for synthetic tests)
+    // Wheel input accumulates a target; direct pan and pinch keep tracking the pointer.
     React.useEffect(() => {
       const svg = svgRef.current;
       if (!svg) return;
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      const ambient = ambientLabelsRef.current!;
+      let restoreTimer: number | undefined;
+      let sampleStart = 0;
+      let travel = 0;
+      const trackZoom = (previous: number, next: number) => {
+        if (previous === next || reducedMotion.matches) return;
+        const now = performance.now();
+        // Measure relative scale changes so both directions use the same threshold.
+        if (now - sampleStart > 100) {
+          sampleStart = now;
+          travel = 0;
+        }
+        travel += Math.abs(Math.log(next / previous));
+        if (restoreTimer === undefined) {
+          if (travel < 0.18) return;
+          ambient.classList.add('zoom-hidden');
+          skipLabelsAfter.current = now + 80;
+        }
+        window.clearTimeout(restoreTimer);
+        restoreTimer = window.setTimeout(() => {
+          restoreTimer = undefined;
+          skipLabelsAfter.current = Infinity;
+          renderMap();
+          ambient.classList.remove('zoom-hidden');
+        }, 150);
+      };
 
       const onWheel = (event: WheelEvent) => {
         event.preventDefault();
@@ -992,10 +1078,52 @@ export const AudioCanvas = React.memo(
             : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
               ? event.deltaY * sizeRef.current.h
               : event.deltaY;
-        zoom(Math.exp(-deltaPx * 0.0015), event.clientX - left, event.clientY - top, event.isTrusted);
+        if (!Number.isFinite(deltaPx) || deltaPx === 0) return;
+        const cx = event.clientX - left;
+        const cy = event.clientY - top;
+        const factor = Math.exp(-deltaPx * 0.0015);
+        if (reducedMotion.matches) {
+          zoom(factor, cx, cy);
+          return;
+        }
+        const { min, max } = getZoomBounds();
+        wheelTargetRef.current = {
+          k: clampZoom((wheelTargetRef.current?.k ?? transformRef.current.k) * factor, min, max),
+          cx,
+          cy,
+        };
+        if (wheelFrameRef.current !== null) return;
+        let lastTime = performance.now();
+        const step = (time: number) => {
+          const target = wheelTargetRef.current;
+          if (!target) return;
+          const prev = transformRef.current;
+          // Damping in log scale gives equal timing to zoom-in and zoom-out.
+          // Use elapsed time so 60 Hz and 120 Hz displays follow the same path.
+          const remaining = Math.log(target.k / prev.k);
+          const settled = reducedMotion.matches || Math.abs(remaining) < 0.0005;
+          const blend = 1 - Math.exp(-Math.max(0, time - lastTime) / 40);
+          const k = settled ? target.k : prev.k * Math.exp(remaining * blend);
+          lastTime = time;
+          trackZoom(prev.k, k);
+          transformRef.current = clampCamera({
+            k,
+            x: target.cx - ((target.cx - prev.x) * k) / prev.k,
+            y: target.cy - ((target.cy - prev.y) * k) / prev.k,
+          });
+          applyTransform(false);
+          if (settled) {
+            wheelFrameRef.current = null;
+            wheelTargetRef.current = null;
+          } else {
+            wheelFrameRef.current = requestAnimationFrame(step);
+          }
+        };
+        wheelFrameRef.current = requestAnimationFrame(step);
       };
 
       const onPointerDown = (event: PointerEvent) => {
+        stopWheelZoom();
         pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pointersRef.current.size === 2) {
           const [a, b] = [...pointersRef.current.values()];
@@ -1033,6 +1161,7 @@ export const AudioCanvas = React.memo(
           const { min, max } = getZoomBounds();
           const factor = prevPinch.distance > 1 ? distance / prevPinch.distance : 1;
           const k = clampZoom(prev.k * factor, min, max);
+          trackZoom(prev.k, k);
           const cx = midX - left;
           const cy = midY - top;
           const panDx = midX - prevPinch.midX;
@@ -1114,6 +1243,7 @@ export const AudioCanvas = React.memo(
       };
 
       const onBlur = () => {
+        stopWheelZoom();
         const wasPanning = Boolean(dragRef.current && suppressClickRef.current && !pinchRef.current);
         pointersRef.current.clear();
         dragRef.current = null;
@@ -1148,6 +1278,10 @@ export const AudioCanvas = React.memo(
       window.addEventListener('blur', onBlur);
 
       return () => {
+        stopWheelZoom();
+        window.clearTimeout(restoreTimer);
+        skipLabelsAfter.current = Infinity;
+        ambient.classList.remove('zoom-hidden');
         svg.removeEventListener('wheel', onWheel);
         svg.removeEventListener('pointerdown', onPointerDown);
         svg.removeEventListener('lostpointercapture', onLostCapture);
@@ -1156,21 +1290,39 @@ export const AudioCanvas = React.memo(
         window.removeEventListener('pointercancel', endPointer);
         window.removeEventListener('blur', onBlur);
       };
-    }, [applyTransform, clampCamera, getZoomBounds, zoom]);
+    }, [applyTransform, clampCamera, getZoomBounds, renderMap, stopWheelZoom, zoom]);
 
     const skySrc = React.useMemo(() => new URL('images/sky-night.jpg', document.baseURI).href, []);
     const isVerticalTools = viewportLayout === 'mobile';
 
     return (
       <div id="map-wrap" ref={wrapRef} className="canvas-surface fixed inset-0 w-full h-full overflow-hidden">
-        <img ref={skyRef} src={skySrc} alt="" aria-hidden="true" decoding="async" className="sky-backdrop" />
-        <div aria-hidden="true" className="sky-vignette" />
+        {isDark ? (
+          <>
+            <img ref={skyRef} src={skySrc} alt="" aria-hidden="true" decoding="async" className="sky-backdrop" />
+            <div aria-hidden="true" className="sky-vignette" />
+          </>
+        ) : (
+          <svg className="orbit-guides" aria-hidden="true" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+            <g transform="translate(242 225)">
+              <circle r="164" />
+              <circle r="172" strokeDasharray="70 12 3 12" />
+              <circle r="456" />
+              <circle r="463" strokeDasharray="120 22 15 8" />
+            </g>
+            <g transform="translate(1040 370)">
+              <circle r="352" />
+              <circle r="496" strokeDasharray="285 15 45 15" />
+              <circle r="646" />
+            </g>
+          </svg>
+        )}
         <svg
           id="map"
           ref={svgRef}
           tabIndex={0}
           role="img"
-          aria-label="Music similarity map. Each star represents one recording. Click a star to select and listen."
+          aria-label="Music similarity map. Each point represents one recording. Click a point to select and listen."
         >
           <defs>
             {COMPOSER_GLOW_STOPS.map(({ id, color }) => (
@@ -1184,7 +1336,9 @@ export const AudioCanvas = React.memo(
           </defs>
           <g id="connections" ref={connectionsRef} />
           <g id="points" ref={pointsRef} />
-          <g id="labels" ref={labelsRef} />
+          <g id="labels" ref={labelsRef}>
+            <g className="ambient-labels" ref={ambientLabelsRef} />
+          </g>
         </svg>
 
         {/* Hover Tooltip */}

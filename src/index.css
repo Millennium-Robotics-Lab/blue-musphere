@@ -8,7 +8,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Zen Kaku Gothic New', 'Hiragino Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
-  --canvas-bg: #f5f8fc;
+  --canvas-bg: #3164a4;
   --canvas-dot: rgba(34, 80, 118, 0.12);
   --surface: rgba(255, 255, 255, 0.96);
   --surface-panel: #ffffff;
@@ -302,6 +302,19 @@
   pointer-events: none;
 }
 
+.ambient-labels {
+  transition: opacity 200ms ease-out;
+}
+
+.ambient-labels.zoom-hidden {
+  opacity: 0;
+  transition-duration: 80ms;
+}
+
+.ambient-labels.zoom-hidden .track-label {
+  pointer-events: none;
+}
+
 .track-label {
   font-family: var(--font-sans);
   font-size: 14px;
@@ -377,6 +390,11 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  /* SVG camera transforms must update in the same frame as relation lines. */
+  #points, .data-bin {
+    transition-duration: 0s !important;
+  }
 }
 
 /* Keep the key compact so the music map remains unobstructed. */
@@ -416,4 +434,98 @@
   -webkit-appearance: none;
   appearance: none;
   display: none;
+}
+
+/* Light map: drafting circles behind the composer-colored nodes. */
+.orbit-guides {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: rgb(171 230 255 / 24%);
+}
+
+.node-rim {
+  fill: #142f54;
+  stroke-width: 1.1;
+}
+
+.data-bin:hover .node-rim {
+  stroke: white;
+  stroke-width: 2;
+}
+
+:root:not(.dark) {
+  --ink: #193756;
+  --ink-muted: #516e88;
+  --leader-stroke: #ffda5e;
+  --neighbor-ray: #8af7ff;
+
+  .track-label {
+    fill: #f2faff;
+    stroke: var(--canvas-bg);
+    stroke-width: 4px;
+  }
+
+  .track-label:hover, .selected-label {
+    fill: #fff;
+    stroke: #173a68;
+  }
+
+  .neighbor-ray, .neighbor-ring, .selected-ring {
+    stroke-dasharray: none;
+  }
+
+  .neighbor-ring {
+    stroke: var(--neighbor-ray);
+  }
+
+  .selected-ring {
+    stroke: #ffda5e;
+    stroke-width: 2.4;
+    filter: drop-shadow(0 0 3px #ffad24);
+  }
+
+  .selected-ticks {
+    stroke-width: 1.6;
+  }
+
+  .hud-surface, .panel-surface, .composer-legend {
+    border-radius: 7px;
+    box-shadow: 0 3px 0 #142e5440, 0 6px 18px #10294a24;
+  }
+
+  a[aria-label="Blue Musphere home"] > span:first-child {
+    background: #173a68;
+    border: 2px solid #53e6ef;
+
+    span {
+      background: white;
+      border-radius: 0;
+      transform: rotate(45deg);
+    }
+  }
+
+  .track-header {
+    --ink: white;
+    --ink-secondary: #e1f3ff;
+    --ink-muted: #a8eaff;
+    --surface-hover: #345785;
+    --beacon: #ffda5e;
+    background: #19365e;
+    border-left: 4px solid #53e6ef;
+    border-radius: 4px;
+    padding: 6px 10px 10px;
+  }
+
+  #play {
+    background: #ffe354;
+    color: #193756;
+    box-shadow: 0 2px 0 #e4aa36;
+  }
+
+  #play:hover {
+    background: #ffef92;
+  }
 }

@@ -30,6 +30,59 @@ async function selectRadixOption(page, triggerSelector, optionText) {
         ? { recordVideo: { dir: process.env.RECORD_DIR, size: { width: 1440, height: 1000 } } }
         : {}),
     });
+    // Issue #2: zoom around each end of Aoharu Band Arrange → RE Aoharu.
+    const mapPage = await context.newPage();
+    await mapPage.emulateMedia({ reducedMotion: 'reduce' });
+    await mapPage.goto(new URL('#ba-bgm-152-original', process.env.TARGET_URL || 'http://127.0.0.1:4321/').href);
+    await mapPage.waitForSelector('.selected-label');
+    for (const [focus, other] of [['152', '059'], ['059', '152']]) {
+      await mapPage.locator('#fit').click();
+      const marker = (id) => mapPage.locator(`.single-point[data-track-id="ba-bgm-${id}-original"]`);
+      const box = await marker(focus).boundingBox();
+      await mapPage.locator('#map').dispatchEvent('wheel', {
+        clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, deltaY: -1400,
+      });
+      assert.equal(await marker(other).count(), 0, 'The opposite endpoint must be offscreen');
+      const visible = await marker(focus).boundingBox();
+      const end = focus === '152' ? 1 : 2;
+      const attached = await mapPage.locator('.neighbor-ray').evaluateAll((lines, { visible, end }) =>
+        lines.some(line => Math.hypot(
+          line.getAttribute('x' + end) - visible.x - visible.width / 2,
+          line.getAttribute('y' + end) - visible.y - visible.height / 2,
+        ) < 1), { visible, end });
+      assert.ok(attached, 'Connection must reach its visible endpoint');
+      assert.equal(await mapPage.locator('.neighbor-ray').count(), 4, 'Zoom must preserve all four relations');
+    }
+    // Theme 292 must stay attached to Theme 377 below the label area, beside the player.
+    await mapPage.evaluate(() => { location.hash = 'ba-bgm-377-original'; });
+    await mapPage.reload();
+    await mapPage.waitForSelector('.selected-label[data-track-id="ba-bgm-377-original"]');
+    const theme292 = mapPage.locator('.single-point[data-track-id="ba-bgm-292-original"]');
+    for (let theme = 0; theme < 2; theme++) {
+      await mapPage.locator('#fit').click();
+      const start = await theme292.boundingBox();
+      // For a 4x zoom, solve end = 4 * start - 3 * pointer.
+      await mapPage.locator('#map').dispatchEvent('wheel', {
+        clientX: (4 * (start.x + start.width / 2) - 180) / 3,
+        clientY: (4 * (start.y + start.height / 2) - 960) / 3,
+        deltaY: -Math.log(4) / 0.0015,
+      });
+      const ray = mapPage.locator('.neighbor-ray').first();
+      const x = Number(await ray.getAttribute('x2'));
+      const y = Number(await ray.getAttribute('y2'));
+      assert.ok(y > 928 && y < 1000, 'Endpoint must be in the bottom 72 pixels');
+      assert.equal(await theme292.count(), 1, 'Theme 292 must remain visible beside the player');
+      const marker = await theme292.boundingBox();
+      assert.ok(Math.hypot(marker.x + marker.width / 2 - x, marker.y + marker.height / 2 - y) < 1);
+      assert.ok(await mapPage.locator('.neighbor-ring').evaluateAll((rings, { x, y }) =>
+        rings.some(ring => {
+          const rect = ring.getBoundingClientRect();
+          return Math.hypot(rect.x + rect.width / 2 - x, rect.y + rect.height / 2 - y) < 1;
+        }), { x, y }), 'The neighbor ring must follow the marker');
+      await mapPage.locator('#theme-toggle').click();
+    }
+    await mapPage.close();
+
     const page = await context.newPage();
     const errors = [];
 
@@ -131,6 +184,10 @@ async function selectRadixOption(page, triggerSelector, optionText) {
       await page.evaluate(() => localStorage.getItem('musphere-theme')),
       toggledDark ? 'dark' : 'light',
     );
+
+    await page.waitForSelector(toggledDark ? '.sky-backdrop' : '.node-rim');
+    assert.equal(await page.locator('.sky-backdrop').count(), toggledDark ? 1 : 0);
+    assert.equal(await page.locator('.node-rim').count(), toggledDark ? 0 : expectedCount);
 
     // Zoom in so strict pan bounds still have ample travel for the 40-frame pan test
     await page.locator('#zoom-in').click();
@@ -249,6 +306,9 @@ async function selectRadixOption(page, triggerSelector, optionText) {
         from = target;
       }
 
+      const layer = svg.querySelector('.ambient-labels');
+      const opacity = () => Number(getComputedStyle(layer).opacity);
+      check(opacity() === 1, 'Panning must leave labels visible');
       const beforeZoom = read();
       for (const delta of [-8, -8, 8, 8]) {
         svg.dispatchEvent(
@@ -267,9 +327,11 @@ async function selectRadixOption(page, triggerSelector, optionText) {
           check(now.bins.get(key)?.node === bin.node, 'Small zoom regrouped or recreated an interior cell');
         }
         await delay(60);
+        check(opacity() === 1, 'Slow wheel input must leave labels visible');
       }
 
       const oldLevel = camera().level;
+      const initialScale = camera().transform.k;
       svg.dispatchEvent(
         new WheelEvent('wheel', {
           bubbles: true,
@@ -279,8 +341,35 @@ async function selectRadixOption(page, triggerSelector, optionText) {
           deltaY: -600,
         }),
       );
+      check(camera().transform.k === initialScale, 'Wheel input must animate instead of jumping immediately');
+      const scales = [];
+      let hidden = false;
+      const started = performance.now();
+      while (performance.now() - started < 450) {
+        await new Promise(requestAnimationFrame);
+        scales.push(camera().transform.k);
+        if (opacity() === 0) hidden = true;
+      }
+      check(hidden, 'Fast zoom must hide ordinary labels');
+      const finalScale = scales.at(-1);
+      check(finalScale > initialScale, 'Wheel zoom failed to advance');
+      check(scales.some(k => k > initialScale && k < finalScale), 'Wheel zoom must show intermediate scales');
+      check(scales.every((k, i) => i === 0 || k >= scales[i - 1]), 'Zoom-in must not overshoot or reverse');
       check(camera().level > oldLevel, 'Meaningful zoom failed to reveal a finer bin resolution');
-      await delay(150);
+
+      // Two notches before the next frame must accumulate into one target.
+      for (let i = 0; i < 2; i++) {
+        svg.dispatchEvent(new WheelEvent('wheel', {
+          bubbles: true, cancelable: true,
+          clientX: svgRect.x + svgRect.width / 2,
+          clientY: svgRect.y + svgRect.height / 2,
+          deltaY: 100,
+        }));
+      }
+      await delay(800);
+      check(opacity() === 1 && layer.childElementCount > 0, 'Labels must return after zoom settles');
+      check(Math.abs(camera().transform.k / finalScale - Math.exp(-0.3)) < 0.001,
+        'Zoom-out must accumulate wheel notches and settle at the requested scale');
 
       return {
         panFrames: frames,

@@ -126,7 +126,7 @@ export function InfoDialogs({
 
           <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[var(--ink-secondary)]">
             <p>
-              Each star represents one recording, colored by its imported composer credit. Click any star or title to
+              Each marker represents one recording, colored by its imported composer credit. Click any marker or title to
               listen and inspect its closest musical neighbors.
             </p>
             {chosenLayout && (

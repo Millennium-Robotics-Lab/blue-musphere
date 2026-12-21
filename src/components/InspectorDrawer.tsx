@@ -430,7 +430,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
             onPointerMove={handleSheetPointerMove}
             onPointerUp={finishSheetDrag}
             onPointerCancel={finishSheetDrag}
-            className={cn(isBottomSheet && 'touch-none select-none')}
+            className={cn('track-header', isBottomSheet && 'touch-none select-none')}
           >
             {useInlineTransport ? (
               <div className="flex items-start justify-between gap-2">
