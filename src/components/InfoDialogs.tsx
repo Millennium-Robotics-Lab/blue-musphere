@@ -2,21 +2,28 @@ import type { LibraryData } from '@/types';
 import { formatNumber } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
+export type InfoDialog = 'audit' | 'method' | 'about';
+
 interface InfoDialogsProps {
   library: LibraryData | null;
-  auditOpen: boolean;
-  onAuditOpenChange: (open: boolean) => void;
-  aboutOpen: boolean;
-  onAboutOpenChange: (open: boolean) => void;
+  active: InfoDialog | null;
+  onClose: () => void;
 }
 
-export function InfoDialogs({
-  library,
-  auditOpen,
-  onAuditOpenChange,
-  aboutOpen,
-  onAboutOpenChange,
-}: InfoDialogsProps) {
+const shortcuts = [
+  ['/', 'Search the library'], ['↓ / ↑', 'Browse search results'],
+  ['Enter', 'Play focused result'], ['Space', 'Play or pause on the map'],
+  ['+ / −', 'Zoom in or out'], ['0', 'Fit filtered tracks'],
+  ['C', 'Center selected track'], ['F', 'Toggle fullscreen'],
+  ['P', 'Previous track'], ['N', 'Next similar track'],
+  ['L', 'Toggle loop'], ['A', 'Toggle auto-play'],
+  ['K', 'Play or pause'], ['Esc', 'Close a panel'],
+];
+
+export function InfoDialogs({ library, active, onClose }: InfoDialogsProps) {
+  const onOpenChange = (open: boolean) => {
+    if (!open) onClose();
+  };
   const audit = library?.audit;
   const chosenLayout = library?.layouts.candidates.find((c) => c.id === library.layouts.selected);
 
@@ -43,7 +50,7 @@ export function InfoDialogs({
 
   return (
     <>
-      <Dialog open={auditOpen} onOpenChange={onAuditOpenChange}>
+      <Dialog open={active === 'audit'} onOpenChange={onOpenChange}>
         <DialogContent id="audit">
           <DialogTitle>Data quality</DialogTitle>
           <DialogDescription>
@@ -117,11 +124,11 @@ export function InfoDialogs({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={aboutOpen} onOpenChange={onAboutOpenChange}>
-        <DialogContent id="about">
+      <Dialog open={active === 'method'} onOpenChange={onOpenChange}>
+        <DialogContent id="method">
           <DialogTitle>How to read the atlas</DialogTitle>
           <DialogDescription>
-            Blue Musphere maps 414 Blue Archive recordings onto a music similarity map.
+            Nearby recordings tend to sound alike. Select a marker to see its closest matches.
           </DialogDescription>
 
           <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[var(--ink-secondary)]">
@@ -150,31 +157,33 @@ export function InfoDialogs({
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-xs">
               <p className="font-medium text-[var(--ink)]">Keyboard shortcuts</p>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-4 text-[var(--ink-secondary)]">
-                <span>
-                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
-                    /
-                  </kbd>{' '}
-                  Open library & search
-                </span>
-                <span>
-                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
-                    Space
-                  </kbd>{' '}
-                  Play / pause on map
-                </span>
-                <span>
-                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
-                    F
-                  </kbd>{' '}
-                  Toggle fullscreen
-                </span>
-                <span>
-                  <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
-                    Esc
-                  </kbd>{' '}
-                  Close open panels
-                </span>
+                {shortcuts.map(([key, action]) => (
+                  <span key={key} className="flex items-center gap-2">
+                    <kbd className="rounded border border-[var(--border)] bg-[var(--surface-solid)] px-1.5 py-0.5 text-[11px]">
+                      {key}
+                    </kbd>
+                    {action}
+                  </span>
+                ))}
               </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={active === 'about'} onOpenChange={onOpenChange}>
+        <DialogContent id="about">
+          <DialogTitle>About Blue Musphere</DialogTitle>
+          <DialogDescription>
+            Explore {library ? library.tracks.length + ' ' : ''}Blue Archive recordings by how they sound. Start with a favorite and
+            follow the lines to find similar music.
+          </DialogDescription>
+          <div className="mt-4 space-y-4 text-[13px] text-[var(--ink-secondary)]">
+            <div className="flex flex-wrap gap-4 font-medium text-[var(--accent-ink)]">
+              <a className="underline underline-offset-4" href="https://github.com/Millennium-Robotics-Lab/blue-musphere"
+                target="_blank" rel="noopener noreferrer">Source code</a>
+              <a className="underline underline-offset-4" href="https://github.com/Millennium-Robotics-Lab/blue-musphere/issues"
+                target="_blank" rel="noopener noreferrer">Report an issue</a>
             </div>
             <p className="border-t border-[var(--border)] pt-3 text-xs leading-relaxed text-[var(--ink-muted)]">
               Unofficial fan project, not affiliated with or endorsed by NEXON Games or Yostar. Blue Archive music,

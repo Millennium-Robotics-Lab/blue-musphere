@@ -62,6 +62,21 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
     input.select();
   }, [open, searchInputRef]);
 
+  const resultsRef = React.useRef<HTMLDivElement>(null);
+  const navigateResults = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const fromSearch = event.target === searchInputRef.current;
+    if (event.key !== 'ArrowDown' && (event.key !== 'ArrowUp' || fromSearch)) return;
+    const row = event.target as HTMLElement;
+    const next = fromSearch
+      ? resultsRef.current?.firstElementChild
+      : event.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling ?? searchInputRef.current;
+    if (!(next instanceof HTMLButtonElement || next instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: 'nearest' });
+  };
+
   const isMobile = viewportLayout === 'mobile';
   const isLandscape = viewportLayout === 'landscape';
 
@@ -104,6 +119,8 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
         <input
           ref={searchInputRef}
           id="search"
+          aria-controls="track-list"
+          onKeyDown={navigateResults}
           type="search"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
@@ -178,7 +195,7 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
       </div>
 
       {/* Track List */}
-      <div id="track-list" aria-label="OST tracks" className="subtle-scroll min-h-0 flex-1 overflow-y-auto pr-0.5 space-y-0.5">
+      <div ref={resultsRef} onKeyDown={navigateResults} id="track-list" aria-label="OST tracks" className="subtle-scroll min-h-0 flex-1 overflow-y-auto pr-0.5 space-y-0.5">
         {filtered.length === 0 ? (
           <p className="px-2 py-6 text-center text-xs leading-relaxed text-[var(--ink-muted)]">
             {savedOnly
@@ -196,7 +213,7 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
                 aria-label={`Play ${track.title}, OST ${track.number}`}
                 onClick={() => onSelectTrack(track)}
                 className={cn(
-                  'track-row flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 min-h-[44px] md:py-2 md:min-h-0 text-left transition-colors cursor-pointer',
+                  'track-row focus-visible:bg-[var(--surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 min-h-[44px] md:py-2 md:min-h-0 text-left transition-colors cursor-pointer',
                   isActive
                     ? 'active bg-[var(--surface-active)] text-[var(--ink)]'
                     : 'hover:bg-[var(--surface-hover)] text-[var(--ink)]',

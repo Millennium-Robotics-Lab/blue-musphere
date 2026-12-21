@@ -4,6 +4,7 @@ import {
   Ellipsis,
   Expand,
   HelpCircle,
+  Info,
   ListMusic,
   Minimize2,
   Moon,
@@ -11,6 +12,7 @@ import {
   PanelRight,
   Sun,
 } from 'lucide-react';
+import type { InfoDialog } from './InfoDialogs';
 import type { Track, ViewMode } from '@/types';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -37,8 +39,7 @@ interface TopHudProps {
   onToggleFullscreen: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
-  onOpenAudit: () => void;
-  onOpenAbout: () => void;
+  onOpenInfo: (dialog: InfoDialog) => void;
   filteredCount: number;
   totalCount: number;
   selected: Track | null;
@@ -60,8 +61,7 @@ export function TopHud({
   onToggleFullscreen,
   isDark,
   onToggleTheme,
-  onOpenAudit,
-  onOpenAbout,
+  onOpenInfo,
   filteredCount,
   totalCount,
   selected,
@@ -242,13 +242,17 @@ export function TopHud({
               </kbd>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem id="audit-button" onSelect={onOpenAudit}>
+            <DropdownMenuItem id="audit-button" onSelect={() => onOpenInfo('audit')}>
               <Database className="h-3.5 w-3.5" />
               <span>Data quality</span>
             </DropdownMenuItem>
-            <DropdownMenuItem id="about-button" onSelect={onOpenAbout}>
+            <DropdownMenuItem id="method-button" onSelect={() => onOpenInfo('method')}>
               <HelpCircle className="h-3.5 w-3.5" />
               <span>Method & shortcuts</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem id="about-button" onSelect={() => onOpenInfo('about')}>
+              <Info className="h-3.5 w-3.5" />
+              <span>About</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

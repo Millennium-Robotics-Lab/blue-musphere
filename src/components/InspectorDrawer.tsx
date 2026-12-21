@@ -608,7 +608,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
                   <Button
                     variant="icon"
                     size="icon"
-                    aria-label="Previous recording"
+                    aria-label="Previous recording" aria-keyshortcuts="P"
                     onClick={onPrevious}
                     className="h-8 w-8"
                   >
@@ -617,7 +617,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
                   <Button
                     variant="icon"
                     size="icon"
-                    aria-label="Play similar music"
+                    aria-label="Play similar music" aria-keyshortcuts="N"
                     onClick={onNext}
                     className="h-8 w-8"
                   >
@@ -629,7 +629,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
                     active={!isBilibili && loop}
                     disabled={isBilibili}
                     aria-pressed={!isBilibili && loop}
-                    aria-label="Loop recording"
+                    aria-label="Loop recording" aria-keyshortcuts="L"
                     onClick={onToggleLoop}
                     className="h-8 w-8"
                   >
@@ -641,7 +641,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
                     active={!isBilibili && autoplay}
                     disabled={isBilibili}
                     aria-pressed={!isBilibili && autoplay}
-                    aria-label="Auto-play similar music"
+                    aria-label="Auto-play similar music" aria-keyshortcuts="A"
                     onClick={onToggleAutoplay}
                     className="h-8 w-8"
                   >

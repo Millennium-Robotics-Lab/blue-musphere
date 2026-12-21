@@ -114,15 +114,16 @@ export const TransportDock = React.memo(function TransportDock({
         <div className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button id="previous" variant="icon" size="icon" aria-label="Previous recording" onClick={onPrevious} className="h-7 w-7">
+              <Button id="previous" variant="icon" size="icon" aria-label="Previous recording" aria-keyshortcuts="P" onClick={onPrevious} className="h-7 w-7">
                 <SkipBack className="h-3.5 w-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Previous</TooltipContent>
+            <TooltipContent>Previous (P)</TooltipContent>
           </Tooltip>
 
           <Button
             id="play"
+            aria-keyshortcuts="K"
             variant="primary"
             size="icon"
             disabled={isBilibili}
@@ -135,11 +136,11 @@ export const TransportDock = React.memo(function TransportDock({
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button id="next" variant="icon" size="icon" aria-label="Play similar music" onClick={onNext} className="h-7 w-7">
+              <Button id="next" variant="icon" size="icon" aria-label="Play similar music" aria-keyshortcuts="N" onClick={onNext} className="h-7 w-7">
                 <SkipForward className="h-3.5 w-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Next similar track</TooltipContent>
+            <TooltipContent>Next similar track (N)</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -151,14 +152,14 @@ export const TransportDock = React.memo(function TransportDock({
                 active={!isBilibili && loop}
                 disabled={isBilibili}
                 aria-pressed={!isBilibili && loop}
-                aria-label="Loop recording"
+                aria-label="Loop recording" aria-keyshortcuts="L"
                 onClick={onToggleLoop}
                 className="h-7 w-7"
               >
                 <Repeat className="h-3.5 w-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{isBilibili ? 'Controlled in Bilibili player' : loop ? 'Disable loop' : 'Loop track'}</TooltipContent>
+            <TooltipContent>{isBilibili ? 'Controlled in Bilibili player' : loop ? 'Disable loop (L)' : 'Loop track (L)'}</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -170,7 +171,7 @@ export const TransportDock = React.memo(function TransportDock({
                 active={!isBilibili && autoplay}
                 disabled={isBilibili}
                 aria-pressed={!isBilibili && autoplay}
-                aria-label="Auto-play similar music"
+                aria-label="Auto-play similar music" aria-keyshortcuts="A"
                 onClick={onToggleAutoplay}
                 className="h-7 w-7"
               >
@@ -178,7 +179,7 @@ export const TransportDock = React.memo(function TransportDock({
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              {isBilibili ? 'Auto-play requires YouTube' : autoplay ? 'Auto-play on: play similar music when this track ends' : 'Auto-play similar music when this track ends'}
+              {isBilibili ? 'Auto-play requires YouTube' : autoplay ? 'Auto-play on: play similar music when this track ends (A)' : 'Auto-play similar music when this track ends (A)'}
             </TooltipContent>
           </Tooltip>
         </div>

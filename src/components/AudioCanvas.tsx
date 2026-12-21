@@ -1390,20 +1390,20 @@ export const AudioCanvas = React.memo(
         >
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button id="zoom-out" variant="hud" size="icon" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
+              <Button id="zoom-out" aria-keyshortcuts="-" variant="hud" size="icon" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
                 <Minus className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Zoom out</TooltipContent>
+            <TooltipContent>Zoom out (-)</TooltipContent>
           </Tooltip>
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button id="zoom-in" variant="hud" size="icon" aria-label="Zoom in" onClick={() => zoom(1.5)}>
+              <Button id="zoom-in" aria-keyshortcuts="+ =" variant="hud" size="icon" aria-label="Zoom in" onClick={() => zoom(1.5)}>
                 <Plus className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Zoom in</TooltipContent>
+            <TooltipContent>Zoom in (+)</TooltipContent>
           </Tooltip>
 
           <span className={cn('bg-[var(--border)]', isVerticalTools ? 'my-0.5 h-px w-4' : 'mx-0.5 h-4 w-px')} />
@@ -1411,7 +1411,7 @@ export const AudioCanvas = React.memo(
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                id="fit"
+                id="fit" aria-keyshortcuts="0"
                 variant="hud"
                 size={isVerticalTools ? 'icon' : 'sm'}
                 aria-label="Fit recordings"
@@ -1422,16 +1422,16 @@ export const AudioCanvas = React.memo(
                 {!isVerticalTools && <span>Fit</span>}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Fit all filtered tracks</TooltipContent>
+            <TooltipContent>Fit all filtered tracks (0)</TooltipContent>
           </Tooltip>
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button id="locate" variant="hud" size="icon" aria-label="Locate selection" onClick={locateSelected}>
+              <Button id="locate" aria-keyshortcuts="C" variant="hud" size="icon" aria-label="Locate selection" onClick={locateSelected}>
                 <Crosshair className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Locate selected track</TooltipContent>
+            <TooltipContent>Locate selected track (C)</TooltipContent>
           </Tooltip>
         </div>
       </div>

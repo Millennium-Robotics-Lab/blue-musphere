@@ -121,6 +121,16 @@ async function selectRadixOption(page, triggerSelector, optionText) {
     assert.equal(await page.locator('.single-point').count(), expectedCount, 'The sky opens with individual songs');
     assert.equal(await page.locator('#grouping-toggle').count(), 0, 'Hexagon grouping control must be removed');
     assert.equal(await page.locator('.bin-cell').count(), 0);
+    const cameraScale = () => page.locator('#map').evaluate(el => JSON.parse(el.dataset.camera).transform.k);
+    const initialScale = await cameraScale();
+    await page.keyboard.press('=');
+    assert.ok(await cameraScale() > initialScale);
+    await page.keyboard.press('-');
+    assert.ok(Math.abs(await cameraScale() - initialScale) < 0.001);
+    await page.keyboard.press('c');
+    assert.ok(await cameraScale() > initialScale);
+    await page.keyboard.press('0');
+    assert.equal(await cameraScale(), initialScale);
     const composerColors = new Map();
     for (const point of await page.locator('.single-point').evaluateAll(points => points.map(p => ({ id: p.dataset.trackId, color: getComputedStyle(p).fill })))) {
       const composer = library.tracks.find(t => t.id === point.id).composer;
@@ -425,6 +435,21 @@ async function selectRadixOption(page, triggerSelector, optionText) {
     await page.locator('#play').click();
     assert.equal(await page.evaluate(() => window.testPlayer.state), 1);
 
+    await page.keyboard.press('k');
+    assert.equal(await page.evaluate(() => window.testPlayer.state), 2);
+    await page.keyboard.press('k');
+    assert.equal(await page.evaluate(() => window.testPlayer.state), 1);
+    await page.keyboard.press('l');
+    assert.equal(await page.locator('#loop').getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('a');
+    assert.equal(await page.locator('#autoplay').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#loop').getAttribute('aria-pressed'), 'false');
+    await page.keyboard.press('a');
+    await page.keyboard.press('n');
+    assert.notEqual(await page.evaluate(() => location.hash), '#' + titleId);
+    await page.keyboard.press('p');
+    assert.equal(await page.evaluate(() => location.hash), '#' + titleId);
+
     // Seek via Radix slider
     const seekBox = await page.locator('#seek').boundingBox();
     await page.mouse.click(seekBox.x + seekBox.width * 0.5, seekBox.y + seekBox.height / 2);
@@ -575,7 +600,42 @@ async function selectRadixOption(page, triggerSelector, optionText) {
       expectedCount,
     );
 
+    // Search navigation moves focus without playing until Enter.
+    await page.keyboard.press('/');
+    await page.locator('#search').waitFor({ state: 'visible' });
+    const beforeSearch = await page.evaluate(() => location.hash);
+    await page.keyboard.type('hello');
+    assert.equal(await page.locator('#search').inputValue(), 'hello');
+    assert.equal(await page.locator('#loop').getAttribute('aria-pressed'), 'false');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator('.track-row:focus strong').textContent(), 'Hello to Halo');
+    assert.equal(await page.evaluate(() => location.hash), beforeSearch);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator('#search:focus').count(), 1);
+    await page.keyboard.press('ArrowDown');
+    const hello = await page.locator('.track-row:focus').getAttribute('data-track-id');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => location.hash), '#' + hello);
+    await page.keyboard.press('/');
+    await page.locator('#search').fill('');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    assert.ok(await page.locator('.track-row').nth(1).evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+
     // Dialogs & Fullscreen via More menu
+    for (const id of ['about', 'method']) {
+      await page.locator('#more-menu').click();
+      await page.locator('#' + id + '-button').click();
+      const dialog = page.locator('#' + id);
+      await dialog.waitFor({ state: 'visible' });
+      assert.match(await dialog.innerText(), id === 'about' ? /About Blue Musphere/ : /Toggle auto-play/);
+      const scale = await cameraScale();
+      await page.keyboard.press('=');
+      assert.equal(await cameraScale(), scale);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+    }
     await page.locator('#more-menu').click();
     await page.locator('#audit-button').click();
     await page.locator('#audit').waitFor({ state: 'visible' });

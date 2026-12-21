@@ -12,7 +12,7 @@ import { TopHud } from '@/components/TopHud';
 import { LibraryDrawer } from '@/components/LibraryDrawer';
 import { InspectorDrawer } from '@/components/InspectorDrawer';
 import { TransportDock } from '@/components/TransportDock';
-import { InfoDialogs } from '@/components/InfoDialogs';
+import { InfoDialogs, type InfoDialog } from '@/components/InfoDialogs';
 
 const RETRY_REGEX = /could not|not responded|unavailable|failed|refused|does not allow|Invalid/;
 
@@ -54,8 +54,7 @@ export function App() {
   const [libraryOpen, setLibraryOpen] = React.useState(false);
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
   const [sheetExpanded, setSheetExpanded] = React.useState(false);
-  const [auditOpen, setAuditOpen] = React.useState(false);
-  const [aboutOpen, setAboutOpen] = React.useState(false);
+  const [infoDialog, setInfoDialog] = React.useState<InfoDialog | null>(null);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
 
   // Filters & view state
@@ -809,7 +808,9 @@ export function App() {
   // Global keyboard shortcuts
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || auditOpen || aboutOpen) return;
+      if (event.defaultPrevented || event.isComposing || infoDialog) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return;
 
       if (event.key === 'Escape') {
         if (libraryOpen) setLibraryOpen(false);
@@ -818,26 +819,45 @@ export function App() {
         return;
       }
 
-      const tag = (event.target as HTMLElement | null)?.tagName || '';
-      if (/INPUT|SELECT|TEXTAREA/.test(tag)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || target?.isContentEditable) return;
+      if (target?.closest('input, select, textarea, [role="combobox"], [role="slider"]')) return;
 
-      if (event.key === '/') {
-        event.preventDefault();
-        setLibraryOpen(true);
-      } else if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        toggleFullscreen();
-      } else if (
-        event.code === 'Space' &&
-        (event.target === document.body || (event.target as HTMLElement | null)?.id === 'map')
-      ) {
-        event.preventDefault();
-        togglePlayback();
+      const key = event.key.toLowerCase();
+      if (event.repeat && !['+', '=', '-'].includes(key)) return;
+      switch (key) {
+        case '/':
+          if (libraryOpen) {
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+          } else {
+            setLibraryOpen(true);
+          }
+          break;
+        case '+':
+        case '=': canvasRef.current?.zoomIn(); break;
+        case '-': canvasRef.current?.zoomOut(); break;
+        case '0': canvasRef.current?.fit(); break;
+        case 'c': canvasRef.current?.locateSelected(); break;
+        case 'k': togglePlayback(); break;
+        case 'p': previousTrack(); break;
+        case 'n': nextTrack(); break;
+        case 'l': if (provider !== 'bilibili') toggleLoop(); break;
+        case 'a': if (provider !== 'bilibili') toggleAutoplay(); break;
+        case 'f': toggleFullscreen(); break;
+        case ' ':
+          if (target !== document.body && target?.id !== 'map') return;
+          togglePlayback();
+          break;
+        default: return;
       }
+      event.preventDefault();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [aboutOpen, auditOpen, inspectorOpen, isFullscreen, libraryOpen, toggleFullscreen, togglePlayback]);
+  }, [
+    infoDialog, inspectorOpen, isFullscreen, libraryOpen, provider, nextTrack, previousTrack,
+    toggleAutoplay, toggleFullscreen, toggleLoop, togglePlayback,
+  ]);
 
   const isSingleOverlayRef = React.useRef(viewport.isSingleOverlay);
   isSingleOverlayRef.current = viewport.isSingleOverlay;
@@ -959,8 +979,7 @@ export function App() {
           onToggleFullscreen={toggleFullscreen}
           isDark={isDark}
           onToggleTheme={toggleTheme}
-          onOpenAudit={() => setAuditOpen(true)}
-          onOpenAbout={() => setAboutOpen(true)}
+          onOpenInfo={setInfoDialog}
           filteredCount={filtered.length}
           totalCount={tracks.length}
           selected={selected}
@@ -1077,14 +1096,7 @@ export function App() {
           </div>
         )}
 
-        {/* Data Quality & Method Radix Dialogs */}
-        <InfoDialogs
-          library={library}
-          auditOpen={auditOpen}
-          onAuditOpenChange={setAuditOpen}
-          aboutOpen={aboutOpen}
-          onAboutOpenChange={setAboutOpen}
-        />
+        <InfoDialogs library={library} active={infoDialog} onClose={() => setInfoDialog(null)} />
       </div>
     </TooltipProvider>
   );
