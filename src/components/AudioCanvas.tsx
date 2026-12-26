@@ -284,6 +284,31 @@ export const AudioCanvas = React.memo(
       };
     }, []);
 
+    // In portrait the original-audio dock stays visible when the track panel closes.
+    // Anchor the legend to the uppermost panel and keep the selected star above it.
+    const [audioMapBottom, setAudioMapBottom] = React.useState<number | null>(null);
+    React.useLayoutEffect(() => {
+      const caption = captionRef.current;
+      const wrap = wrapRef.current;
+      if (!caption || !wrap || viewportLayout !== 'mobile' || !transportVisible || sheetExpanded) return;
+      const panel = document.querySelector<HTMLElement>(inspectorOpen ? '#inspector' : 'footer.player');
+      if (!panel) return;
+      const sync = () => {
+        caption.style.bottom = `${wrap.clientHeight - panel.offsetTop + 8}px`;
+        setAudioMapBottom(panel.offsetTop - caption.offsetHeight - 16);
+        refreshHudGeometry();
+      };
+      sync();
+      const observer = new ResizeObserver(sync);
+      observer.observe(panel);
+      observer.observe(wrap);
+      return () => {
+        observer.disconnect();
+        setAudioMapBottom(null);
+        caption.style.bottom = '';
+      };
+    }, [viewportLayout, transportVisible, inspectorOpen, sheetExpanded, refreshHudGeometry]);
+
     const visibleCanvasBounds = React.useCallback(() => {
       const bounds = plotBounds();
       const { w, h } = sizeRef.current;
@@ -299,7 +324,9 @@ export const AudioCanvas = React.memo(
       let bottom = bounds.bottom;
 
       if (vpLayout === 'mobile') {
-        if (inspOpen && !expanded) {
+        if (audioMapBottom !== null) {
+          bottom = Math.max(top + 120, audioMapBottom);
+        } else if (inspOpen && !expanded) {
           const sheetH = getMobileSheetSplitHeight(w, h);
           bottom = Math.max(top + 120, h - sheetH - 12);
         }
@@ -318,7 +345,7 @@ export const AudioCanvas = React.memo(
         right = bounds.right;
       }
       return { left, right, top, bottom };
-    }, [plotBounds]);
+    }, [plotBounds, audioMapBottom]);
 
     const showTooltip = React.useCallback((message: string, event: PointerEvent) => {
       const tip = tooltipRef.current;
@@ -1352,7 +1379,7 @@ export const AudioCanvas = React.memo(
         <div
           ref={captionRef}
           className={cn(
-            'composer-key absolute z-10 max-w-[calc(100vw-24px)]',
+            'composer-key absolute z-10 transition-none max-w-[calc(100vw-24px)]',
             viewportLayout === 'desktop'
               ? 'left-3 top-[66px]'
               : viewportLayout === 'landscape'
@@ -1384,7 +1411,7 @@ export const AudioCanvas = React.memo(
               : viewportLayout === 'tablet'
                 ? 'left-3 top-[60px] z-20'
                 : viewportLayout === 'landscape'
-                  ? 'left-[max(0.5rem,var(--safe-left))] bottom-[max(0.5rem,var(--safe-bottom))] z-20'
+                  ? 'left-[max(0.5rem,var(--safe-left))] bottom-[var(--dock-clearance,max(0.5rem,var(--safe-bottom)))] z-20'
                   : cn(
                       'right-[max(0.5rem,var(--safe-right))] top-[var(--mobile-panel-top)] z-20 flex-col',
                       inspectorOpen && '[@media(max-height:740px)]:flex-row [@media(max-height:740px)]:[&>span]:hidden',

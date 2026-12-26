@@ -357,9 +357,9 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
       data-layout={viewportLayout}
       data-sheet-detent={isBottomSheet ? (sheetExpanded ? 'expanded' : 'split') : undefined}
       style={{...sheetStyle, ...(localAudioMode ? {
-        bottom: 'calc(var(--safe-bottom) + 88px)',
+        bottom: 'var(--dock-clearance, calc(var(--safe-bottom) + 88px))',
         ...(isBottomSheet || isLandscape ? {
-          maxHeight: 'calc(100dvh - var(--safe-top) - var(--safe-bottom) - 152px)',
+          maxHeight: 'calc(100dvh - var(--mobile-panel-top) - var(--dock-clearance, 0px))',
         } : {}),
       } : {})}}
       className={cn(
@@ -686,7 +686,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
               <p
                 id="playback-status"
                 role="status"
-                className={cn('min-w-0 text-xs leading-snug text-[var(--ink-secondary)]', isBottomSheet && 'truncate')}
+                className={cn('min-w-0 text-xs leading-snug text-[var(--ink-secondary)]', isBottomSheet && !localAudioMode && 'truncate')}
               >
                 {playbackStatus}
               </p>
@@ -737,7 +737,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
           <button
             type="button"
             onClick={() => onSheetExpandedChange(true)}
-            className="mx-3 mb-[max(0.5rem,var(--safe-bottom))] flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1.5 text-left text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+            className="mx-3 mb-[var(--sheet-padding,max(0.5rem,var(--safe-bottom)))] flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1.5 text-left text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-1.5 min-w-0">
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
@@ -754,7 +754,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
           className={cn(
             isBottomSheet
               ? showMobileDetails
-                ? 'subtle-scroll flex-1 min-h-0 overflow-y-auto border-t border-[var(--border)] px-3 pt-2.5 pb-[max(0.75rem,var(--safe-bottom))]'
+                ? 'subtle-scroll flex-1 min-h-0 overflow-y-auto border-t border-[var(--border)] px-3 pt-2.5 pb-[var(--sheet-padding,max(0.75rem,var(--safe-bottom)))]'
                 : 'hidden'
               : 'block',
           )}

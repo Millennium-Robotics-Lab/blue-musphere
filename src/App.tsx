@@ -599,9 +599,11 @@ export function App() {
       if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
       setLoop(false);
       if (audioRef.current) audioRef.current.loop = false;
-      showNotice('Auto-play similar music is on. Each track will play to the end.');
+      showNotice(localAudioMode && viewport.useInlineTransport
+        ? 'Auto-play similar music is on.'
+        : 'Auto-play similar music is on. Each track will play to the end.');
     }
-  }, [showNotice]);
+  }, [showNotice, viewport.useInlineTransport]);
 
   const toggleLoop = React.useCallback(() => {
     const next = !audioRef.current?.loop;
@@ -942,9 +944,14 @@ export function App() {
   // Show floating TransportDock on desktop & tablet; mobile & landscape fold quick transport into InspectorDrawer
   const transportVisible = localAudioMode ? Boolean(current) : (inspectorOpen || playing) && !viewport.useInlineTransport;
 
+  const inlineNotice = localAudioMode && viewport.useInlineTransport && inspectorOpen && !showRetry && noticeText;
+
   return (
     <TooltipProvider delayDuration={250}>
-      <div className="relative h-dvh w-screen overflow-hidden select-none">
+      <div
+        className="relative h-dvh w-screen overflow-hidden select-none"
+        data-audio-dock={localAudioMode && transportVisible ? true : undefined}
+      >
         {/* Full-Viewport Interactive Graph Canvas */}
         <AudioCanvas
           ref={canvasRef}
@@ -1024,7 +1031,7 @@ export function App() {
             sourceEntry={selectedSourceEntry}
             activeSource={selectedActiveSource}
             candidates={selectedCandidates}
-            playbackStatus={playbackStatus}
+            playbackStatus={inlineNotice || playbackStatus}
             showRetry={showRetry}
             isSaved={selected ? saved.has(selected.id) : false}
             loop={loop}
@@ -1086,11 +1093,11 @@ export function App() {
         )}
 
         {/* Toast Notice (top on mobile so it never obstructs embedded player; bottom on tablet/desktop) */}
-        {noticeText && (
+        {noticeText && !inlineNotice && (
           <div
             id="notice"
             role="status"
-            className="fixed top-[calc(var(--safe-top)+58px)] md:top-auto md:bottom-20 left-1/2 z-40 -translate-x-1/2 max-w-[90vw] rounded-xl bg-[var(--tooltip-bg)] px-4 py-2 text-xs font-medium text-[var(--tooltip-ink)] shadow-[var(--shadow-popover)]"
+            className="pointer-events-none fixed top-[var(--mobile-panel-top)] md:top-auto md:bottom-20 left-1/2 z-40 w-max -translate-x-1/2 max-w-[90vw] rounded-xl bg-[var(--tooltip-bg)] px-4 py-2 text-xs font-medium text-[var(--tooltip-ink)] shadow-[var(--shadow-popover)]"
           >
             {noticeText}
           </div>

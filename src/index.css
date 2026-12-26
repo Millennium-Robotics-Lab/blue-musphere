@@ -579,11 +579,6 @@
     place-items: center;
   }
 
-  .player > button {
-    flex: 1 1 0;
-    padding-inline: 0;
-  }
-
   .composer-legend summary {
     line-height: 28px;
   }
@@ -592,5 +587,68 @@
 @media (width < 350px) {
   .provider-switch button {
     padding-inline: 3px;
+  }
+}
+
+/* Original audio keeps its own dock below the compact drawers. */
+@media (width < 768px), (height <= 500px) {
+  [data-audio-dock] {
+    --dock-height: 84px;
+    --dock-bottom: max(12px, var(--safe-bottom));
+    --dock-clearance: calc(var(--dock-bottom) + var(--dock-height) + 8px);
+    --sheet-padding: 12px;
+  }
+
+  [data-audio-dock] .player {
+    bottom: var(--dock-bottom);
+    height: var(--dock-height);
+  }
+
+  [data-audio-dock] #library-drawer {
+    bottom: var(--dock-clearance);
+  }
+
+  [data-audio-dock] #notice {
+    top: var(--mobile-panel-top);
+    bottom: auto;
+  }
+}
+
+@media (width < 640px) {
+  .player {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 4px;
+    padding: 6px 10px;
+  }
+
+  .player > button {
+    padding-inline: 0;
+  }
+
+  .transport-controls {
+    display: contents;
+  }
+
+  .transport-progress {
+    grid-column: 1 / -1;
+  }
+
+  .transport-progress #seek {
+    height: 26px;
+  }
+}
+
+@media (width < 375px) {
+  .player {
+    padding-inline: 6px;
+  }
+
+  .transport-buttons {
+    gap: 0;
+  }
+
+  .player #playing-dot {
+    display: none;
   }
 }

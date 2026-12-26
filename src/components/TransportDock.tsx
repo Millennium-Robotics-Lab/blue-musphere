@@ -111,8 +111,8 @@ export const TransportDock = React.memo(function TransportDock({
       </button>
 
       {/* Transport + Progress */}
-      <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
-        <div className="flex items-center gap-1">
+      <div className="transport-controls flex min-w-0 flex-1 flex-col items-center gap-0.5">
+        <div className="transport-buttons flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button id="previous" variant="icon" size="icon" aria-label="Previous recording" aria-keyshortcuts="P" onClick={onPrevious} className="h-7 w-7">
@@ -190,7 +190,7 @@ export const TransportDock = React.memo(function TransportDock({
             {externalBilibili ? 'Open the recording on Bilibili to play it.' : 'Use the Bilibili player in the track panel to play, seek, and adjust volume.'}
           </p>
         ) : (
-          <div className="flex w-full items-center gap-2">
+          <div className="transport-progress flex w-full items-center gap-2">
             <span id="elapsed" className="tabular-nums min-w-[28px] text-right text-[10px] text-[var(--ink-muted)]">
               {formatTime(elapsed)}
             </span>
