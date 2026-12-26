@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { LocalPlayback, localAudioMode } from '@/lib/local-playback';
 import { YouTubePlayback } from '../public/youtube-player.js';
-import { BilibiliPlayback } from '../public/bilibili-player.js';
+import { BilibiliPlayback, externalBilibili } from '../public/bilibili-player.js';
 import { canonicalRecordingId, isCanonicalRecording } from '../public/recording-aliases.js';
 import type { LibraryData, MusicLayout, PlaybackProvider, SourceEntry, SourceInventory, Track, VideoSource, ViewMode } from '@/types';
 import { useTheme } from '@/hooks/useTheme';
@@ -555,7 +555,7 @@ export function App() {
     if (stateRef.current.provider === 'bilibili') {
       const target = stateRef.current.current || stateRef.current.selected;
       if (target) playTrack(target);
-      showNotice('Use the Bilibili player controls to play or pause.');
+      showNotice(externalBilibili ? 'Open the recording on Bilibili to play it.' : 'Use the Bilibili player controls to play or pause.');
       return;
     }
     const player = audioRef.current;

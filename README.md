@@ -1,6 +1,6 @@
 # Blue Musphere
 
-Explore Blue Archive recordings on a music similarity map and listen through a visible YouTube or Bilibili embedded player.
+Explore Blue Archive recordings on a music similarity map and listen through YouTube or Bilibili.
 
 ## Run locally
 
@@ -50,7 +50,7 @@ All asset and dataset URLs resolve relative to the page base (`./`), so the site
 
 Metadata matches do not establish audio identity, embedding permission, regional availability, or upload rights.
 
-The compact right panel includes a **Play source** switch (**YouTube** / **Bilibili**, saved in local storage), uploader classification, watch link, source selector, and retry/provider-switch controls. YouTube uses one persistent IFrame API player connected to the bottom playback bar (play/pause, Previous/Next/Loop, seek, volume). Bilibili uses Bilibili's embedded iframe player (`player.bilibili.com/player.html` with `bvid`, `cid`, `p`, `danmaku=0`, and `referrerpolicy="no-referrer"`). Because Bilibili's embedded iframe does not expose a cross-origin JavaScript transport API, play/pause, seek, and volume are controlled directly inside the visible Bilibili player while Previous/Next track navigation remains active in the bottom bar. Closing the track panel or switching providers pauses YouTube or unloads the Bilibili iframe so hidden audio does not continue playing.
+The compact right panel includes a **Play source** switch (**YouTube** / **Bilibili**, saved in local storage), uploader classification, watch link, source selector, and retry/provider-switch controls. YouTube uses one persistent IFrame API player connected to the bottom playback bar (play/pause, Previous/Next/Loop, seek, volume). On mobile, **Open on Bilibili** opens the selected upload and part in the browser or Bilibili app. On desktop, Bilibili uses its embedded iframe player (`player.bilibili.com/player.html` with `bvid`, `cid`, `p`, `danmaku=0`, and `referrerpolicy="no-referrer"`). Because Bilibili's embedded iframe does not expose a cross-origin JavaScript transport API, play/pause, seek, and volume are controlled directly inside the visible Bilibili player while Previous/Next track navigation remains active in the bottom bar. Closing the track panel or switching providers pauses YouTube or unloads the Bilibili iframe so hidden audio does not continue playing.
 
 The API loader retries interrupted or stalled requests up to three times with delays of 1.5 and 3 seconds. Stalled script attempts expire after 12 seconds and are replaced. The iframe reports slow readiness after 8 seconds and allows 30 seconds before showing Retry. Discarded players cannot update the current playback state.
 
@@ -91,6 +91,8 @@ npm run test:browser
 
 The default tests use only bundled static data. They check credits, map geometry, source coverage, static serving, error messages, and source selection queued before API readiness. The browser test uses a simulated IFrame API to verify deterministic app behavior. It does not verify actual YouTube playback.
 
+The mobile test checks touch targets and opens a multipart Bilibili link against a simulated destination. It does not verify external playback.
+
 Browser coverage includes 40 drag frames, retained cell/title DOM identity and camera-relative movement, small wheel reversals, resolution changes, cell/title selection, persistent player identity, saving, related-only source selection, embedding errors, autoplay blocking, retries, composer filters, both map views, fullscreen, and responsive widths of 900, 700, 390, and 320 pixels. `TARGET_URL`, `BROWSER_EXECUTABLE`, and `PLAYWRIGHT_PACKAGE` override the URL and browser installation. It runs headless to isolate navigation from desktop input. `HEADED=1` shows it; `RECORD_DIR` optionally records motion.
 
 The offline import, measurement, and source-research scripts remain in `scripts/` for reproducibility; they require local environment variables (`OST_ROOT`, `BA_LIBRARY_ROOT`) and local research inputs not included in the public repository. Do not run `measure` or `import` to start or deploy the public version.
@@ -107,4 +109,4 @@ Stars use tapered four-point shapes, a white center, and blurred composer-colore
 
 Source code and scripts in this repository are licensed under the [MIT License](LICENSE).
 
-Blue Musphere is an unofficial fan project and is not affiliated with, endorsed by, or sponsored by NEXON Games or Yostar. Blue Archive music, titles, and the night sky background belong to their respective rights holders. The public site plays audio through YouTube and Bilibili embedded players. The optional local listening path streams original files from this machine. Audio files are stored in a release bundle and included under the unlisted listening path during deployment.
+Blue Musphere is an unofficial fan project and is not affiliated with, endorsed by, or sponsored by NEXON Games or Yostar. Blue Archive music, titles, and the night sky background belong to their respective rights holders. The public site uses YouTube and Bilibili for playback. The optional local listening path streams original files from this machine. Audio files are stored in a release bundle and included under the unlisted listening path during deployment.

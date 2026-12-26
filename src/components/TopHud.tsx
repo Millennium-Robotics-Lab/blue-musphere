@@ -95,7 +95,7 @@ export function TopHud({
           <span className="hidden sm:inline">Blue Musphere</span>
         </a>
 
-        <span className="h-4 w-px bg-[var(--border)] shrink-0" />
+        <span className="hidden min-[360px]:block h-4 w-px bg-[var(--border)] shrink-0" />
 
         <Tooltip>
           <TooltipTrigger asChild>
@@ -113,7 +113,7 @@ export function TopHud({
               <ListMusic className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">Library</span>
               {isFiltered && (
-                <span className="tabular-nums rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-ink)]">
+                <span className="hidden min-[400px]:inline tabular-nums rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-ink)]">
                   {filteredCount}
                 </span>
               )}
@@ -129,9 +129,14 @@ export function TopHud({
           <SelectTrigger
             id="view"
             aria-label="Map view"
-            className="h-8 min-w-0 flex-1 border-transparent bg-transparent hover:bg-[var(--surface-hover)] max-w-[144px] sm:max-w-[205px] px-1.5 sm:px-2.5"
+            className="h-8 min-w-0 flex-1 max-[360px]:justify-center max-[360px]:gap-0 border-transparent bg-transparent hover:bg-[var(--surface-hover)] max-w-[144px] sm:max-w-[205px] px-1.5 sm:px-2.5"
           >
-            <SelectValue />
+            {isBottomSheet ? (
+              <>
+                <span className="hidden min-[360px]:inline min-[450px]:hidden">Map</span>
+                <span className="hidden min-[450px]:inline"><SelectValue /></span>
+              </>
+            ) : <SelectValue />}
           </SelectTrigger>
           <SelectContent align="start">
             <SelectItem value="similarity">Music similarity</SelectItem>

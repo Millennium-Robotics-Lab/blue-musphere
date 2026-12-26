@@ -89,9 +89,9 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
       className={cn(
         'panel-surface fixed z-25 flex flex-col rounded-2xl p-3 transition-[transform,translate,opacity] duration-200 ease-out',
         isMobile
-          ? 'inset-x-2 mx-auto top-[calc(var(--safe-top)+56px)] bottom-[max(0.5rem,var(--safe-bottom))] max-w-[480px]'
+          ? 'inset-x-2 mx-auto top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom))] max-w-[480px]'
           : isLandscape
-            ? 'left-[max(0.5rem,var(--safe-left))] top-[calc(var(--safe-top)+52px)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(320px,50vw)]'
+            ? 'overflow-y-auto [&>*]:shrink-0 left-[max(0.5rem,var(--safe-left))] top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(320px,50vw)]'
             : 'left-3 top-[60px] bottom-[88px] xl:bottom-[60px] w-[min(312px,calc(100vw-24px))]',
         open
           ? 'translate-x-0 opacity-100 pointer-events-auto'

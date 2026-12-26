@@ -66,6 +66,7 @@ declare module '*/youtube-player.js' {
   export function playerError(code: number): string;
 }
 declare module '*/bilibili-player.js' {
+  export const externalBilibili: boolean;
   export interface BilibiliSourceLike {
     videoId?: string;
     bvid?: string;

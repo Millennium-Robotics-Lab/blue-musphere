@@ -1,3 +1,4 @@
+import { externalBilibili } from '../../public/bilibili-player.js';
 import * as React from 'react';
 import { localAudioMode } from '@/lib/local-playback';
 import { ListMusic, Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
@@ -186,7 +187,7 @@ export const TransportDock = React.memo(function TransportDock({
 
         {isBilibili ? (
           <p id="bilibili-transport-note" className="truncate text-[10px] text-[var(--ink-muted)]">
-            Use the Bilibili player in the track panel to play, seek, and adjust volume.
+            {externalBilibili ? 'Open the recording on Bilibili to play it.' : 'Use the Bilibili player in the track panel to play, seek, and adjust volume.'}
           </p>
         ) : (
           <div className="flex w-full items-center gap-2">

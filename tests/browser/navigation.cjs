@@ -24,6 +24,7 @@ async function selectRadixOption(page, triggerSelector, optionText) {
     executablePath: process.env.BROWSER_EXECUTABLE || '/usr/bin/google-chrome',
   });
   try {
+    await require('./mobile.cjs')(browser, playwright.devices);
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
       ...(process.env.RECORD_DIR
@@ -648,6 +649,7 @@ async function selectRadixOption(page, triggerSelector, optionText) {
       [900, 844],
       [700, 844],
       [430, 932],
+      [393, 690],
       [390, 844],
       [375, 667],
       [320, 844],
@@ -668,6 +670,8 @@ async function selectRadixOption(page, triggerSelector, optionText) {
       assert.equal(await page.locator('#fit').isVisible(), true, `#fit must be visible at ${width}x${height}`);
       if (width < 768 && height > 500) {
         const sheetBox = await page.locator('#inspector').boundingBox();
+        const tools = await page.locator('.map-tools').boundingBox();
+        assert.ok(tools.y + tools.height <= sheetBox.y, 'The split panel must not cover zoom controls');
         assert.ok(sheetBox && sheetBox.y >= 240, `Mobile split sheet must leave visible sky at ${width}x${height} (y=${sheetBox?.y})`);
         assert.equal(await page.locator('footer.player').getAttribute('aria-hidden'), 'true', `TransportDock must not duplicate mobile sheet at ${width}x${height}`);
       }

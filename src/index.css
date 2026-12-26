@@ -529,3 +529,68 @@
     background: #ffef92;
   }
 }
+
+/* Match the phone and compact landscape layouts in useViewportLayout. */
+@media (width < 768px), (height <= 500px) {
+  :root {
+    --mobile-panel-top: calc(max(12px, var(--safe-top)) + 60px);
+  }
+
+  html, body, #root {
+    font-size: 16px;
+  }
+
+  :is(.hud-surface, .panel-surface, [role="dialog"]) :is(button, a),
+  [role="option"], [role="menuitem"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  :is(.hud-surface, .panel-surface) button svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  :root:not(.dark) .track-header {
+    padding-block: 1px;
+  }
+
+  header a {
+    justify-content: center;
+  }
+
+  .provider-switch button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+
+  #library-drawer [role="tablist"] {
+    height: auto;
+  }
+
+  #library-drawer label {
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  #library-drawer label button {
+    display: grid;
+    place-items: center;
+  }
+
+  .player > button {
+    flex: 1 1 0;
+    padding-inline: 0;
+  }
+
+  .composer-legend summary {
+    line-height: 28px;
+  }
+}
+
+@media (width < 350px) {
+  .provider-switch button {
+    padding-inline: 3px;
+  }
+}

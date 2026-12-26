@@ -1,5 +1,9 @@
 const BVID_RE = /^BV[0-9A-Za-z]{10}$/;
 
+// Bilibili redirects mobile WebKit user agents (including Chrome on Android)
+// to mbplayer.html, which expects a same-origin parent. Rotation doesn't change this.
+export const externalBilibili = /AppleWebKit.*Mobile/i.test(globalThis.navigator?.userAgent ?? '');
+
 export function buildBilibiliEmbedUrl(source, { autoplay = false, danmaku = false } = {}) {
   const bvid = source?.bvid || (typeof source?.videoId === 'string' ? source.videoId.replace(/-p\d+$/, '') : '');
   if (!BVID_RE.test(bvid)) {
@@ -73,6 +77,12 @@ export class BilibiliPlayback extends EventTarget {
     if (!source) {
       this.loaded = false;
       if (slot) slot.replaceChildren();
+      return;
+    }
+
+    if (externalBilibili) {
+      this.loaded = false;
+      this.report('Playback opens in the Bilibili app or browser.');
       return;
     }
 

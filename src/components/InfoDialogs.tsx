@@ -188,7 +188,8 @@ export function InfoDialogs({ library, active, onClose }: InfoDialogsProps) {
             <p className="border-t border-[var(--border)] pt-3 text-xs leading-relaxed text-[var(--ink-muted)]">
               Unofficial fan project, not affiliated with or endorsed by NEXON Games or Yostar. Blue Archive music,
               titles, and the night sky background belong to their respective rights holders. The default page uses
-              embedded YouTube and Bilibili players. The original audio version streams audio files directly.
+              embedded YouTube and Bilibili players. On mobile, Bilibili opens in the app or browser.
+              The original audio version streams audio files directly.
             </p>
           </div>
         </DialogContent>

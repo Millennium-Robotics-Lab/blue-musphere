@@ -1,3 +1,4 @@
+import { externalBilibili } from '../../public/bilibili-player.js';
 import * as React from 'react';
 import { localAudioMode } from '@/lib/local-playback';
 import {
@@ -25,8 +26,8 @@ const NO_SOURCE = '__none__';
 export function getMobileSheetSplitHeight(viewportWidth: number, viewportHeight: number): number {
   const videoWidth = Math.min(384, Math.max(200, viewportWidth - 24));
   const videoHeight = Math.max(204, Math.round((videoWidth * 9) / 16));
-  // Handle (16) + Header (44) + Video + Controls (40) + Status (24) + Expand bar (44) + safe padding
-  return Math.min(viewportHeight - 140, videoHeight + 172);
+  // Reserve space for the handle, header, touch controls, status and details button.
+  return Math.min(viewportHeight - 140, videoHeight + 220);
 }
 
 interface InspectorDrawerProps {
@@ -160,7 +161,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
     const targetHeight = Math.round(el.getBoundingClientRect().height);
 
     if (fromHeight !== null && Math.abs(fromHeight - targetHeight) > 2 && (detentChanged || fromHeight !== targetHeight)) {
-      const finalCssHeight = sheetExpanded ? 'calc(100dvh - var(--safe-top) - 56px)' : `${targetHeight}px`;
+      const finalCssHeight = sheetExpanded ? 'calc(100dvh - var(--mobile-panel-top))' : `${targetHeight}px`;
       el.style.transition = 'none';
       el.style.height = `${fromHeight}px`;
       // Force reflow so the browser starts the CSS transition from the previous rendered height
@@ -208,8 +209,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
       if (!sheetEl) return;
 
       const currentRect = sheetEl.getBoundingClientRect();
-      const safeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
-      const maxHeight = Math.max(320, Math.round(window.innerHeight - safeTop - 56));
+      const maxHeight = Math.round(parseFloat(getComputedStyle(sheetEl).maxHeight));
       const handleH = handleRef.current?.getBoundingClientRect().height ?? 16;
       const pinnedH = pinnedRef.current?.getBoundingClientRect().height ?? 310;
       const measuredSplit = sheetExpanded
@@ -290,6 +290,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
   );
 
   const isBilibili = provider === 'bilibili';
+  const openExternally = isBilibili && externalBilibili;
   const providerName = localAudioMode ? 'Original audio' : isBilibili ? 'Bilibili' : 'YouTube';
   const otherProvider: PlaybackProvider = isBilibili ? 'youtube' : 'bilibili';
   const otherProviderName = isBilibili ? 'YouTube' : 'Bilibili';
@@ -332,14 +333,14 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
 
   const sheetStyle: React.CSSProperties | undefined = isBottomSheet
     ? {
-        maxHeight: 'calc(100dvh - var(--safe-top) - 56px)',
+        maxHeight: 'calc(100dvh - var(--mobile-panel-top))',
         ...(dragState
           ? {
               ...(dragState.height !== null ? { height: `${dragState.height}px` } : undefined),
               ...(dragState.translateY !== 0 ? { translate: `0 ${dragState.translateY}px` } : undefined),
             }
           : sheetExpanded
-            ? { height: 'calc(100dvh - var(--safe-top) - 56px)' }
+            ? { height: 'calc(100dvh - var(--mobile-panel-top))' }
             : undefined),
       }
     : undefined;
@@ -373,7 +374,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
             )
           : isLandscape
             ? cn(
-                'right-[max(0.5rem,var(--safe-right))] top-[calc(var(--safe-top)+52px)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(360px,50vw)] rounded-2xl',
+                'right-[max(0.5rem,var(--safe-right))] top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(360px,50vw)] rounded-2xl',
                 open
                   ? 'translate-x-0 opacity-100 pointer-events-auto visible'
                   : 'translate-x-[calc(100%+32px)] opacity-0 pointer-events-none invisible',
@@ -421,7 +422,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
         <div
           ref={pinnedRef}
           className={cn(
-            isBottomSheet && 'shrink-0 px-3 pb-2',
+            isBottomSheet && 'shrink-0 px-3 pb-1',
           )}
         >
           {/* Track Header */}
@@ -556,12 +557,12 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
           </div>
 
           {/* Persistent Unobstructed Embedded Player (YouTube / Bilibili) */}
-          <section className={cn('flex flex-col', isBottomSheet ? 'mt-2' : isLandscape ? 'mt-2' : 'mt-3')} aria-label={`${providerName} playback`}>
+          <section className={cn('flex flex-col', isBottomSheet ? 'mt-1' : isLandscape ? 'mt-2' : 'mt-3')} aria-label={`${providerName} playback`}>
             {/* Play Source + Inline Mobile Transport Row (ordered above video on desktop/tablet, directly below video on mobile/landscape) */}
             <div
               className={cn(
                 localAudioMode ? 'hidden' : 'flex items-center justify-between gap-2',
-                useInlineTransport ? 'order-2 mt-2' : 'order-1 mb-2',
+                useInlineTransport ? 'order-2 mt-1 flex-wrap gap-1' : 'order-1 mb-2',
               )}
             >
               {!useInlineTransport && (
@@ -570,7 +571,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
               <div
                 role="group"
                 aria-label="Play source"
-                className={cn('rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 shrink-0', localAudioMode ? 'hidden' : 'inline-flex')}
+                className={cn('provider-switch rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5 shrink-0', localAudioMode ? 'hidden' : 'inline-flex')}
               >
                 <button
                   id="provider-youtube"
@@ -604,7 +605,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
 
               {/* Compact Mobile/Landscape Navigation & Playback Mode Controls (replaces stacked TransportDock) */}
               {useInlineTransport && (
-                <div className="flex items-center gap-0.5" role="group" aria-label="Track navigation and repeat">
+                <div className="flex items-center gap-0.5 max-[350px]:gap-0" role="group" aria-label="Track navigation and repeat">
                   <Button
                     variant="icon"
                     size="icon"
@@ -651,10 +652,26 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
               )}
             </div>
 
+            {openExternally && activeSource && (
+              <a
+                href={activeSource.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  'flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[var(--accent)] text-sm font-semibold text-white dark:text-[#08131d] hover:bg-[var(--accent-hover)]',
+                  useInlineTransport ? 'order-1' : 'order-2',
+                )}
+              >
+                Open on Bilibili
+                {activeSource.page && activeSource.page > 1 ? ` · P${activeSource.page}` : ''}
+                <ExternalLink className="size-4" />
+              </a>
+            )}
+
             <div
               ref={videoFrameRef}
               className={cn(
-                localAudioMode ? 'hidden' : 'video-frame',
+                localAudioMode || openExternally ? 'hidden' : 'video-frame',
                 useInlineTransport ? 'order-1' : 'order-2',
                 isBottomSheet && 'mx-auto max-w-[384px]',
               )}
@@ -665,14 +682,11 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
               <div id="bilibili-player-slot" className={cn('bilibili-host', !isBilibili && 'hidden')} />
             </div>
 
-            <div className={cn('order-3 flex items-center justify-between gap-2', isBottomSheet ? 'mt-1.5' : 'mt-2')}>
+            <div className={cn('order-3 flex items-center justify-between gap-2', isBottomSheet ? (openExternally && 'mt-1') : 'mt-2')}>
               <p
                 id="playback-status"
                 role="status"
-                className={cn(
-                  'leading-snug text-[var(--ink-secondary)] min-w-0',
-                  isBottomSheet ? 'text-[11px] truncate' : 'text-xs',
-                )}
+                className={cn('min-w-0 text-xs leading-snug text-[var(--ink-secondary)]', isBottomSheet && 'truncate')}
               >
                 {playbackStatus}
               </p>
@@ -701,7 +715,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
                     Retry
                   </Button>
                 )}
-                {isBottomSheet && !showMobileDetails && activeSource && (
+                {isBottomSheet && !showMobileDetails && !openExternally && activeSource && (
                   <a
                     href={activeSource.url}
                     target="_blank"
@@ -752,7 +766,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
                 <span className="text-[11px] font-medium text-[var(--ink-muted)]">
                   {sourceEntry?.selectedSource ? 'Video source' : 'Related sources only'}
                 </span>
-                {activeSource && (
+                {activeSource && !openExternally && (
                   <a
                     id="youtube-link"
                     href={activeSource.url}
@@ -805,7 +819,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
               >
                 {sourceKindText}
               </span>
-              {activeSource && (
+              {activeSource && !openExternally && (
                 <a
                   id="youtube-link"
                   href={activeSource.url}

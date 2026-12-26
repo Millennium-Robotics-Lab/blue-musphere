@@ -1356,7 +1356,7 @@ export const AudioCanvas = React.memo(
             viewportLayout === 'desktop'
               ? 'left-3 top-[66px]'
               : viewportLayout === 'landscape'
-                ? 'left-[max(0.5rem,var(--safe-left))] top-[calc(var(--safe-top)+52px)]'
+                ? 'left-[max(0.5rem,var(--safe-left))] top-[var(--mobile-panel-top)]'
                 : viewportLayout === 'tablet'
                   ? cn('left-3', transportVisible ? 'bottom-[78px]' : 'bottom-3')
                   : 'left-[max(0.5rem,var(--safe-left))] bottom-[max(0.75rem,var(--safe-bottom))]',
@@ -1385,7 +1385,10 @@ export const AudioCanvas = React.memo(
                 ? 'left-3 top-[60px] z-20'
                 : viewportLayout === 'landscape'
                   ? 'left-[max(0.5rem,var(--safe-left))] bottom-[max(0.5rem,var(--safe-bottom))] z-20'
-                  : 'right-[max(0.5rem,var(--safe-right))] top-[calc(var(--safe-top)+56px)] z-20 flex-col',
+                  : cn(
+                      'right-[max(0.5rem,var(--safe-right))] top-[var(--mobile-panel-top)] z-20 flex-col',
+                      inspectorOpen && '[@media(max-height:740px)]:flex-row [@media(max-height:740px)]:[&>span]:hidden',
+                    ),
           )}
         >
           <Tooltip>
