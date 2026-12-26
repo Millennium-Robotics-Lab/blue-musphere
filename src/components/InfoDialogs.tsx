@@ -1,10 +1,11 @@
-import type { LibraryData } from '@/types';
+import type { LibraryData, ViewMode } from '@/types';
 import { formatNumber } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 export type InfoDialog = 'audit' | 'method' | 'about';
 
 interface InfoDialogsProps {
+  view: ViewMode;
   library: LibraryData | null;
   active: InfoDialog | null;
   onClose: () => void;
@@ -20,12 +21,13 @@ const shortcuts = [
   ['K', 'Play or pause'], ['Esc', 'Close a panel'],
 ];
 
-export function InfoDialogs({ library, active, onClose }: InfoDialogsProps) {
+export function InfoDialogs({ view, library, active, onClose }: InfoDialogsProps) {
   const onOpenChange = (open: boolean) => {
     if (!open) onClose();
   };
   const audit = library?.audit;
   const chosenLayout = library?.layouts.candidates.find((c) => c.id === library.layouts.selected);
+  const links = chosenLayout?.quality.defaultLinks;
 
   const auditRows: Array<[string, number | string]> = audit
     ? [
@@ -70,9 +72,15 @@ export function InfoDialogs({ library, active, onClose }: InfoDialogsProps) {
                 </tbody>
               </table>
 
-              <h3 className="mt-6 text-sm font-semibold text-[var(--ink)]">Layout comparison</h3>
+              <h3 className="mt-6 text-sm font-semibold text-[var(--ink)]">{view === 'melody' ? 'Map accuracy' : 'Layout comparison'}</h3>
               <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                Scored against MusicCoCa audio embeddings. These scores measure projection fidelity, not listening approval.
+                {view === 'melody' && links ? (
+                  <>
+                    At the default cutoff of 0.60, {links.nearby} of {links.pairs} linked pairs fall within each other’s
+                    ten nearest stars. The table compares the ten highest scores for every recording with its ten nearest
+                    stars, including weak matches. These checks measure placement. They cannot confirm a shared melody.
+                  </>
+                ) : 'Scored against MusicCoCa audio embeddings. These scores measure projection fidelity, not listening approval.'}
               </p>
 
               <div className="mt-3 overflow-x-auto">
@@ -128,7 +136,9 @@ export function InfoDialogs({ library, active, onClose }: InfoDialogsProps) {
         <DialogContent id="method">
           <DialogTitle>How to read the atlas</DialogTitle>
           <DialogDescription>
-            Nearby recordings tend to sound alike. Select a marker to see its closest matches.
+            {view === 'melody'
+              ? 'Follow the lines to compare tunes and arrangements. Nearby stars can be unrelated.'
+              : 'Nearby recordings tend to sound alike. Select a marker to see its closest matches.'}
           </DialogDescription>
 
           <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-[var(--ink-secondary)]">
@@ -136,11 +146,17 @@ export function InfoDialogs({ library, active, onClose }: InfoDialogsProps) {
               Each marker represents one recording, colored by its imported composer credit. Click any marker or title to
               listen and inspect its closest musical neighbors.
             </p>
-            {chosenLayout && (
+            {view === 'melody' ? (
               <p id="projection-method">
-                The music layout is {chosenLayout.name}, selected from three UMAP settings by 10-neighbor
+                Strong matches pull stars together in the force-directed map. All stars repel each other.
+                Positions stay fixed when you change the cutoff. Faint lines show matches at or above 0.60
+                that also meet your cutoff. Select a star to see its top matches. Use the scores to compare pairs.
+              </p>
+            ) : chosenLayout && (
+              <p id="projection-method">
+                The current layout is {chosenLayout.name}, selected from three UMAP settings by 10-neighbor
                 retention. Its retention is {formatNumber(chosenLayout.quality.neighborRetention * 100, 1)}%; this
-                measures agreement with the music embeddings, not listening approval. The axes have no physical units, and
+                measures agreement with the original rankings, not listening approval. The axes have no physical units, and
                 global distances or empty gaps should not be interpreted as genre boundaries.
               </p>
             )}
@@ -150,7 +166,18 @@ export function InfoDialogs({ library, active, onClose }: InfoDialogsProps) {
               Identical files are fitted once. Scores are similarities, not probabilities or proof of a shared melody.
             </p>
             <p>
-              Game context and melody similarity are being researched and are not available as layouts yet. Imported
+              Melody similarity ranks each pair by its higher score. Solid lines show matches in the lead tune.
+              Dashed lines show possible arrangements with similar changes in harmony. Both methods allow key changes.
+              Each score compares the alignment with typical matches for both recordings. Titles and credits have no effect.
+              Shared chords or repeated patterns can produce false matches. Times refer to the original recordings.
+            </p>
+            <p>
+              Strong candidates and long matches rank in each other’s top four and score at least 0.60.
+              Strong candidates share at least eight seconds of lead material. Long matches span at least
+              20 seconds of harmony. These are experimental results awaiting listening review.
+            </p>
+            <p>
+              Game context remains under research. Imported
               titles, composer credits, and game context remain unverified claims. Open Data quality to inspect known
               gaps.
             </p>

@@ -68,15 +68,88 @@ Measurements describe the original files sampled before this migration, not the 
 
 Music similarity is the default view. `public/music-layout.json` supplies positions and top-20 neighbors for all 414 recordings. It uses normalized 768-dimensional MusicCoCa embeddings from up to five 10-second sections per original recording. Neighbors and connecting lines use cosine similarity in the original embedding space. Three deterministic UMAP projections are compared by ten-neighbor retention; the selected projection supplies map positions. Identical audio hashes share a position and are excluded from each other’s neighbor lists. The listening panel shows cosine scores, not probabilities.
 
-Game context and melody similarity appear as disabled layouts while research continues. No game-context relationships affect map positions. Unreviewed style candidates are not shown as verified genres. Distances and gaps do not establish musical categories. Data quality exposes projection fidelity and the saved original-file audit.
+Game context remains disabled while research continues. No game-context relationships affect map positions. Unreviewed style candidates are not shown as verified genres. Distances and gaps do not establish musical categories. Data quality exposes projection fidelity and the saved original-file audit.
 
 To regenerate the compact public layout from local offline analysis, run `npm run build:music-layout` (requires local `research/music/full.json`, which is excluded from the public repository). The browser and ordinary startup use only the compact public files.
+
+## Melody similarity
+
+Select **Melody similarity** or open [Burning love from Sound Archive Live](http://127.0.0.1:4321/listen-local/?view=melody#ba-bgm-variant-abd2cff12b0a5d15-original).
+Each star represents one recording. Solid lines connect similar lead tunes. Dashed lines connect possible arrangements with similar changes in harmony.
+Select a star and press **C** to zoom in. Press **0** to fit the map.
+
+The player lists up to eight recordings, ranked by the higher score for each pair.
+When both methods meet the cutoff, the player shows both scores and separate passage times under one title.
+With original audio available, **Here** and **Match** start playback at the two passage times.
+Third-party uploads may have different timings. Switching views keeps the current recording and changes the links and playback recommendations.
+
+**Minimum score** defaults to 0.60. Adjust it in the player from 0.40 to 0.90. The browser saves the setting across both maps.
+The cutoff applies independently to each method, including the scores, selected links, Next and automatic playback.
+Faint background lines show links that meet both your cutoff and the default 0.60 threshold.
+Every recording remains searchable. Changing the cutoff keeps star positions fixed.
+Each method calculates its scores separately. A shared catalog entry has no effect on either score.
+Old links with `?view=arrangement` open the unified map.
+
+The app loads `public/melody-layout.json` on demand. It contains star positions and two independent rankings with passage times.
+Each ranking includes the top 20 results and all other matches scoring at least 0.40.
+The offline pipeline checks each original file against its SHA-256 digest and uses the canonical IDs from the atlas.
+No title, composer, story relationship or MusicCoCa score enters the melody matcher.
+
+1. [MELODIA](https://essentia.upf.edu/reference/std_PredominantPitchMelodia.html) estimates the lead pitch across each recording. Each 200 ms frame combines lead pitch classes (60%) with spectral peaks from 180 to 2000 Hz (40%). The matcher removes a local average, includes nearby frames and discounts frames without a detected lead.
+2. [Local sequence alignment](https://www.audiolabs-erlangen.de/resources/MIR/FMP/C7/C7S3_CommonSubsequence.html) searches for matching passages. It tests the original key and two offsets estimated from pitch-class profiles. Steps can advance one or two frames on either side. Each step pays 0.29, plus 0.16 for an unequal step.
+3. For a raw alignment score `r`, let `b` be the geometric mean of the two recordings’ median raw scores. The displayed score is `r / (r + 3b)`. It measures relative alignment strength. It does not estimate a probability.
+4. A strong candidate must rank in both top fours, score at least 0.60 and span eight seconds on both sides. These are exploratory review criteria. Shared accompaniment, repeated patterns and pitch errors can mislead the matcher.
+5. The builder gives each pair one spring based on its higher score. Stronger matches get shorter, stiffer springs.
+   Below 0.60, only mutual first choices scoring at least 0.40 get a weak spring.
+   Stars repel each other. A seeded simulation runs for 800 steps offline and saves the resulting positions.
+
+The arrangement matcher uses the same spectral peaks without the lead estimate. It compresses the energy of each of twelve pitch classes, averages pairs of frames and removes a ten-second moving background.
+It runs the local alignment at all twelve key offsets. The best window on each side has 400 ms resolution.
+It uses the same score formula with its own medians. The two scores are never averaged.
+The **Long match** label requires a reciprocal top-four ranking, a score of at least 0.60 and at least 20 seconds on each side.
+These review thresholds are provisional. Different melodies can share a chord progression.
+
+### Reproduce the analysis
+
+Use the project root, FFmpeg, uv, Node.js and the local original-file inventory. Run `npm run build` first if the canonical catalog changed.
+The Python scripts use Python 3.12 and store intermediate features in `.local/melody-v1/`. Change the cache version if the extraction method changes.
+
+```sh
+uv run scripts/extract-melody.py --selection scripts/melody-pilot.json
+uv run scripts/analyze-melody.py --selection scripts/melody-pilot.json
+uv run scripts/extract-melody.py
+uv run scripts/analyze-melody.py
+uv run scripts/analyze-melody.py --method arrangement
+npm run build:melody-layout
+npm run test:melody
+uv run scripts/check-melody.py --controls
+uv run scripts/check-melody.py --arrangement --controls
+```
+
+The 30-recording pilot covers 435 pairs. The full run covers 83,845 pairs across 410 recordings.
+Run `node scripts/evaluate-melody.mjs` to regenerate the local listening list at `research/melody/review.md` from the bundled results.
+Run `node scripts/evaluate-melody.mjs arrangement` for `research/arrangement/review.md`.
+Groups connect direct candidates for review. Membership does not imply that every pair shares a theme.
+
+The first run retrieved another same-title recording in the top four for 80 of 95 queries. MusicCoCa did so for 9.
+Excluding pilot titles gave 50 of 61 and 5 of 61 respectively. Repeated titles are an imperfect proxy for related versions.
+All 79 strong pairs outscored ten two-second block shuffles per pair. This control checks temporal order, and selection favors high scores.
+
+The arrangement ranking retrieved a same-title version for 95 of 95 eligible recordings in the top four.
+Using the imported catalog entries, the top four included another version for 97 of 97 recordings. Of 72 catalog pairs, 71 matched in both directions.
+All 140 long matches outscored ten shuffled controls.
+
+The unified map links 162 pairs at 0.60. For each pair, both stars fall within each other’s ten nearest neighbors.
+Across all 410 recordings, the map retains 12.9% of the top ten matches when weak matches count.
+Use the links and scores to identify candidates. Proximity alone gives limited evidence.
+These results apply to this catalog, which informed development. The candidates still need listening review.
+
 
 ## Interaction
 
 Search titles, numbers, credits, vocalists, and edition labels. Filter by imported composer or saved recordings. Click any star or title to listen and inspect its closest musical neighbors. Drag to pan; scroll, pinch, or use zoom controls. Fit restores the filtered extent. Fullscreen (`F`) retains the player; Escape returns. `/` focuses search. Space on the map toggles playback. Saved tracks use browser local storage.
 
-Enable **Auto-play similar music** beside Loop in the playback controls to continue when each YouTube track ends. It chooses from MusicCoCa neighbors with playable sources and respects your filters. It avoids the last six recordings when other neighbors are available. If no playable neighbor matches, auto-play stops and shows a notice. Auto-play, Loop, and Auto-explore are mutually exclusive. Auto-explore previews another similar track after 25 seconds. Automatic track changes require YouTube; Bilibili playback stays controlled inside its player.
+Enable **Auto-play similar music** beside Loop in the playback controls to continue when each YouTube track ends. It chooses playable neighbors from the active map and respects your filters. It avoids the last six recordings when other neighbors are available. If no playable neighbor matches, auto-play stops and shows a notice. Auto-play, Loop, and Auto-explore are mutually exclusive. Auto-explore previews another similar track after 25 seconds. Automatic track changes require YouTube; Bilibili playback stays controlled inside its player.
 
 The map retains data-anchored bins, resolution hysteresis, fixed color ranges, stable SVG nodes, cached title offsets, selectable 14px labels, and the enlarged Fit control.
 

@@ -652,3 +652,30 @@
     display: none;
   }
 }
+
+/* Keep the selection and its key distinguishable without relying on color. */
+.map-link {
+  fill: none;
+  stroke-width: 1.4px;
+  opacity: .42;
+  pointer-events: none;
+}
+#connections .melody-ray {
+  stroke: #84edff;
+  stroke-dasharray: none;
+}
+#connections .arrangement-ray {
+  stroke: #ffcf7d;
+  stroke-dasharray: 4 4;
+}
+.link-key {
+  width: 1.4rem;
+  flex: none;
+  border-top: 2px solid var(--accent-ink);
+}
+.link-key.arrangement {
+  border-top-style: dashed;
+  border-color: #985600;
+}
+.dark .link-key.melody { border-color: #84edff; }
+.dark .link-key.arrangement { border-color: #ffcf7d; }

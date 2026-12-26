@@ -12,6 +12,7 @@ const COPY_FILES = [
   'style.css',
   'favicon.svg',
   'atlas.json',
+  'melody-layout.json',
 ];
 
 const MINIFY_JSON_FILES = [

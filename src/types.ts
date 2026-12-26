@@ -1,4 +1,5 @@
-export type ViewMode = 'similarity';
+export type PassageMethod = 'melody' | 'arrangement';
+export type ViewMode = 'similarity' | 'melody';
 export type ThemeMode = 'light' | 'dark';
 export type PlaybackProvider = 'youtube' | 'bilibili';
 
@@ -35,6 +36,23 @@ export interface Point2D {
   y: number;
 }
 
+export interface PassageMatch {
+  trackId: string;
+  score: number;
+  sameCatalogEntry: boolean;
+  evidence: PassageEvidence[];
+}
+
+export interface PassageEvidence {
+  method: PassageMethod;
+  score: number;
+  priority: boolean;
+  start: number;
+  end: number;
+  otherStart: number;
+  otherEnd: number;
+}
+
 export interface Track {
   id: string;
   number: string;
@@ -61,8 +79,10 @@ export interface Track {
   layouts?: {
     measurements?: Point2D;
     similarity?: Point2D;
+    melody?: Point2D;
   };
   neighbors: string[];
+  passageMatches?: PassageMatch[];
   musicNeighbors?: Array<{ trackId: string; score: number }>;
   identicalFiles?: string[];
 }
@@ -74,6 +94,7 @@ export interface LayoutCandidate {
   quality: {
     neighbors: number;
     neighborRetention: number;
+    defaultLinks?: { pairs: number; nearby: number };
     trustworthiness: number;
   };
 }

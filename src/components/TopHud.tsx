@@ -140,8 +140,8 @@ export function TopHud({
           </SelectTrigger>
           <SelectContent align="start">
             <SelectItem value="similarity">Music similarity</SelectItem>
+            <SelectItem value="melody">Melody similarity</SelectItem>
             <SelectItem value="game-context" disabled>Game context (researching)</SelectItem>
-            <SelectItem value="melody-similarity" disabled>Melody similarity (researching)</SelectItem>
           </SelectContent>
         </Select>
       </div>

@@ -14,7 +14,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { PlaybackProvider, SourceEntry, Track, VideoSource } from '@/types';
+import type { PassageMatch, PlaybackProvider, SourceEntry, Track, VideoSource, ViewMode } from '@/types';
 import type { ViewportLayout } from '@/hooks/useViewportLayout';
 import { cn, formatNumber, formatTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -56,7 +56,12 @@ interface InspectorDrawerProps {
   onNext: () => void;
   onToggleLoop: () => void;
   onToggleAutoplay: () => void;
+  view: ViewMode;
+  minimumScore: number;
+  scoreOptions: number[];
+  onMinimumScoreChange: (score: number) => void;
   neighbors: Track[];
+  onPlayPassage: (track: Track, start: number) => void;
   onSelectNeighbor: (track: Track) => void;
   videoFrameRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -87,8 +92,13 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
   onNext,
   onToggleLoop,
   onToggleAutoplay,
+  view,
+  minimumScore,
+  scoreOptions,
+  onMinimumScoreChange,
   neighbors,
   onSelectNeighbor,
+  onPlayPassage,
   videoFrameRef,
 }: InspectorDrawerProps) {
   const [measurementsOpen, setMeasurementsOpen] = React.useState(false);
@@ -329,6 +339,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
   ].join(' ');
 
   const measurement = selected?.measurement;
+  const heading = view === 'melody' ? 'Melody matches' : 'Similar music';
   const features = measurement?.features;
 
   const sheetStyle: React.CSSProperties | undefined = isBottomSheet
@@ -742,7 +753,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
             <span className="flex items-center gap-1.5 min-w-0">
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
               <span className="font-medium text-[var(--ink)] truncate">
-                Similar music{neighbors.length > 0 ? ` (${neighbors.length})` : ''} &amp; details
+                {heading}{neighbors.length > 0 ? ` (${neighbors.length})` : ''} &amp; details
               </span>
             </span>
             <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
@@ -882,38 +893,45 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
             </CollapsibleContent>
           </Collapsible>
 
-          {/* Similar Audio Features */}
-          <div className="mt-4 border-t border-[var(--border)] pt-3">
+          <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+            <label htmlFor="minimum-score" className="text-xs font-medium text-[var(--ink-secondary)]">Minimum score</label>
+            <Select value={String(minimumScore)} onValueChange={value => onMinimumScoreChange(Number(value))}>
+              <SelectTrigger id="minimum-score" aria-label="Minimum score"
+                className="w-24 justify-between tabular-nums pointer-coarse:min-h-11">
+                <SelectValue>{minimumScore.toFixed(2)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end">
+                {scoreOptions.map(score => (
+                  <SelectItem key={score} value={String(score)} className="tabular-nums pointer-coarse:min-h-11">
+                    {score.toFixed(2)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="mt-2">
             <div className="flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <h2 className="text-xs font-semibold text-[var(--ink)]">Similar music</h2>
+              <h2 className="text-xs font-semibold text-[var(--ink)]">{heading}</h2>
             </div>
-            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">Closest recordings by musical sound. Scores show cosine similarity, not probability.</p>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+              {view === 'melody'
+                ? 'Ranked by the stronger match. Lead compares tunes. Arrangement compares chord changes, which different tunes can share.'
+                : 'Closest recordings by musical sound. Scores show cosine similarity, not probability.'}
+              {view === 'melody' && selected && selected.neighbors.length > neighbors.length &&
+                ` Showing the top ${neighbors.length} of ${selected.neighbors.length}.`}
+            </p>
             <div id="neighbors" className="mt-2 space-y-1">
-              {neighbors.map((neighbor) => (
-                <button
-                  key={neighbor.id}
-                  type="button"
-                  data-track-id={neighbor.id}
-                  aria-label={`Play ${neighbor.title}, OST ${neighbor.number}`}
-                  onClick={() => onSelectNeighbor(neighbor)}
-                  className={cn(
-                    'neighbor flex w-full items-center justify-between gap-2 rounded-xl border border-transparent px-2.5 text-left hover:bg-[var(--surface-hover)] hover:border-[var(--border)] transition-colors cursor-pointer',
-                    isBottomSheet ? 'py-2.5 min-h-[44px]' : 'py-2',
-                  )}
-                >
-                  <span className="min-w-0 flex-1">
-                    <strong className="block truncate text-xs font-medium text-[var(--ink)]">{neighbor.title}</strong>
-                    <small className="mt-0.5 block truncate text-[11px] text-[var(--ink-muted)]">
-                      {neighbor.composer}
-                      {neighbor.recordingLabel ? ` / ${neighbor.recordingLabel}` : ''}
-                    </small>
-                  </span>
-                  <span className="tabular-nums shrink-0 text-[10px] text-[var(--ink-muted)]">
-                    <span title="Cosine similarity" className="block text-right font-medium text-[var(--accent-ink)]">{selected?.musicNeighbors?.find(n => n.trackId === neighbor.id)?.score.toFixed(3)}</span>
-                    #{neighbor.index || neighbor.number}
-                  </span>
-                </button>
+              {selected && neighbors.length === 0 && (
+                <p role="status" className="rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--ink-secondary)]">
+                  No matches at or above {minimumScore.toFixed(2)}.
+                </p>
+              )}
+              {selected && neighbors.map(neighbor => (
+                <MatchRow key={neighbor.id} selected={selected} neighbor={neighbor}
+                  match={selected.passageMatches?.find(n => n.trackId === neighbor.id)}
+                  onPlayPassage={onPlayPassage} onSelectNeighbor={onSelectNeighbor} />
               ))}
             </div>
           </div>
@@ -969,3 +987,60 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
     </aside>
   );
 });
+
+function MatchRow({ selected, neighbor, match, onPlayPassage, onSelectNeighbor }:
+  Pick<InspectorDrawerProps, 'onPlayPassage' | 'onSelectNeighbor'> & {
+    selected: Track; neighbor: Track; match?: PassageMatch;
+  }) {
+  const score = selected.musicNeighbors?.find(n => n.trackId === neighbor.id)?.score;
+  const subtitle = match?.sameCatalogEntry
+    ? `${neighbor.recordingLabel || `OST ${neighbor.index || neighbor.number}`} · Same catalog entry`
+    : [neighbor.composer, neighbor.recordingLabel].filter(Boolean).join(' / ');
+  return (
+    <div>
+      <button
+        type="button"
+        data-track-id={neighbor.id}
+        aria-label={`Play ${neighbor.title}, ${neighbor.recordingLabel || `OST ${neighbor.number}`}`}
+        onClick={() => onSelectNeighbor(neighbor)}
+        className="neighbor flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-transparent px-2.5 py-2 text-left hover:bg-[var(--surface-hover)] hover:border-[var(--border)] transition-colors cursor-pointer"
+      >
+        <span className="min-w-0 flex-1">
+          <strong className="block truncate text-xs font-medium text-[var(--ink)]">{neighbor.title}</strong>
+          <small className="mt-0.5 block truncate text-[11px] text-[var(--ink-muted)]">
+            {subtitle}
+          </small>
+        </span>
+        <span className="tabular-nums shrink-0 text-[10px] text-[var(--ink-muted)]">
+          {!match && <span title="Cosine similarity" className="block text-right font-medium text-[var(--accent-ink)]">{score?.toFixed(3)}</span>}
+          #{neighbor.index || neighbor.number}
+        </span>
+      </button>
+      {match?.evidence.map(({ method, score, priority, start, end, otherStart, otherEnd }) => (
+        <div key={method} data-method={method} className="px-1.5 pb-2 text-[11px] tabular-nums text-[var(--ink-secondary)]">
+          <div className="mb-1 flex items-center gap-1.5 px-1">
+            <span aria-hidden="true" className={`link-key ${method}`} />
+            <span>{method === 'melody' ? 'Lead' : 'Arrangement'}</span>
+            {priority && <span className="truncate text-[var(--ink-muted)]">{method === 'melody' ? 'Strong candidate' : 'Long match'}</span>}
+            <span className="ml-auto font-medium text-[var(--accent-ink)]" title={method === 'melody' ? 'Relative alignment score' : 'Chroma alignment score'}>
+              {score.toFixed(3)}
+            </span>
+          </div>
+          <div className="flex gap-1">
+            {([[selected, start, end], [neighbor, otherStart, otherEnd]] as const)
+              .map(([track, start, end], i) => {
+                const text = (i ? 'Match ' : 'Here ') + formatTime(start) + '–' + formatTime(end);
+                return localAudioMode ? (
+                  <button type="button" key={track.id} onClick={() => onPlayPassage(track, start)}
+                    aria-label={`Play ${track.title} (${track.recordingLabel || track.number}) from ${formatTime(start)} for ${method === 'melody' ? 'lead' : 'arrangement'} match`}
+                    className="flex-1 min-h-11 cursor-pointer rounded-lg bg-[var(--surface-subtle)] text-[var(--accent-ink)] hover:bg-[var(--surface-hover)]">
+                    ▶ {text}
+                  </button>
+                ) : <span className="flex-1 text-center" key={track.id}>{text}</span>;
+              })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

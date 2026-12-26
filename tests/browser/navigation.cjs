@@ -25,6 +25,20 @@ async function selectRadixOption(page, triggerSelector, optionText) {
   });
   try {
     await require('./mobile.cjs')(browser, playwright.devices);
+    const retry = await browser.newPage();
+    const melodyURL = new URL('?view=melody#ba-bgm-034-original', process.env.TARGET_URL || 'http://127.0.0.1:4321/');
+    await retry.route('**/melody-layout.json', route => route.fulfill({ status: 503 }), { times: 1 });
+    await retry.goto(melodyURL.href);
+    await retry.getByText(/Melody data unavailable/).waitFor();
+    assert.equal(new URL(retry.url()).searchParams.has('view'), false);
+    await retry.locator('#map[aria-label^="Music"]').waitFor();
+    await selectRadixOption(retry, '#view', 'Melody similarity');
+    await retry.locator('#map[aria-label^="Melody"]').waitFor();
+    assert.equal(new URL(retry.url()).hash, melodyURL.hash);
+    await retry.reload();
+    await retry.locator('#map[aria-label^="Melody"]').waitFor();
+    await retry.close();
+    await require('./arrangements.cjs')(browser);
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
       ...(process.env.RECORD_DIR
@@ -409,7 +423,7 @@ async function selectRadixOption(page, triggerSelector, optionText) {
     const musicLayout = await (await page.request.get(new URL('/music-layout.json', page.url()).href)).json();
     const musicRecord = musicLayout.tracks.find(t => t.trackId === memberId);
     assert.deepEqual(await page.locator('#neighbors .neighbor').evaluateAll(nodes => nodes.map(n => n.dataset.trackId)),
-      musicRecord.neighbors.slice(0, 4).map(n => n.trackId), 'Listening panel must use MusicCoCa neighbors');
+      musicRecord.neighbors.filter(n => n.score >= .6).slice(0, 4).map(n => n.trackId), 'Listening panel must use MusicCoCa neighbors');
     assert.equal(await page.locator('#youtube-player').getAttribute('data-video-id'), matched.selectedSource.videoId);
 
     // Space toggles playback on map
@@ -589,12 +603,32 @@ async function selectRadixOption(page, triggerSelector, optionText) {
     await selectRadixOption(page, '#composer', 'All credits');
     await page.locator('#close-library').click();
 
-    // View mode dropdown (Music similarity active; Game context & Melody similarity disabled)
+    // Switching layouts must preserve the selection and replace recommendations.
+    const beforeView = new URL(page.url()).hash;
+    const melodyData = await page.evaluate(() => fetch('/melody-layout.json').then(r => r.json()));
+    const melodyRow = melodyData.tracks.find(t => t.id === beforeView.slice(1));
     await page.locator('#view').click();
     assert.equal(await page.getByRole('option', { name: 'Game context (researching)' }).getAttribute('aria-disabled'), 'true');
-    assert.equal(await page.getByRole('option', { name: 'Melody similarity (researching)' }).getAttribute('aria-disabled'), 'true');
+    await page.getByRole('option', { name: 'Melody similarity' }).click();
+    await page.locator('#map[aria-label^="Melody"]').waitFor();
+    assert.equal(new URL(page.url()).hash, beforeView);
+    assert.equal(new URL(page.url()).searchParams.get('view'), 'melody');
+    const scores = new Map();
+    for (const [i, score] of [...melodyRow.melody.matches, ...melodyRow.arrangement.matches]) {
+      if (score >= .6) scores.set(i, Math.max(scores.get(i) ?? 0, score));
+    }
+    const expectedMelodies = [...scores].sort(([i,a],[j,b]) => b - a ||
+      melodyData.tracks[i].id.localeCompare(melodyData.tracks[j].id)).slice(0,8);
+    assert.deepEqual(await page.locator('#neighbors .neighbor').evaluateAll(ns => ns.map(n => n.dataset.trackId)),
+      expectedMelodies.map(([i]) => melodyData.tracks[i].id));
+    assert.equal(await page.locator('#neighbors [title="Relative alignment score"]').count(),
+      melodyRow.melody.matches.filter(([,score]) => score >= .6).length);
+    await page.locator('#view').click();
     assert.equal(await page.getByRole('option', { name: /Measured properties/ }).count(), 0);
     await page.getByRole('option', { name: 'Music similarity', exact: true }).click();
+    await page.locator('#map[aria-label^="Music"]').waitFor();
+    assert.equal(new URL(page.url()).hash, beforeView);
+    assert.equal(await page.locator('#neighbors [title="Cosine similarity"]').count(), 4);
     await page.locator('#fit').click();
     assert.equal(
       await page.locator('.data-bin').evaluateAll((ns) => ns.reduce((s, n) => s + Number(n.dataset.count), 0)),

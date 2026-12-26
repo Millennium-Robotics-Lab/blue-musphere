@@ -7,9 +7,10 @@ import {
   binResolution,
   placeTrackLabels,
 } from '../../public/map-layout.js';
-import type { CameraTransform, LibraryData, Point2D, Track, ViewMode } from '@/types';
+import type { CameraTransform, LibraryData, PassageMethod, Point2D, Track, ViewMode } from '@/types';
 import type { ViewportLayout } from '@/hooks/useViewportLayout';
 import { COMPOSER_GLOW_STOPS, composerColor, composerGlowId } from '@/lib/composer-colors';
+import { visibleNeighbors } from '@/lib/passage-layout';
 import { cn } from '@/lib/utils';
 import { getMobileSheetSplitHeight } from '@/components/InspectorDrawer';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,7 @@ interface SceneState {
   bins: HexBin[];
   nodes: Map<string, BinNodeEntry>;
   isolation: Map<string, number>;
+  links: Array<{ from: string; to: string; method: PassageMethod; segment: string }>;
 }
 
 interface RectBox {
@@ -477,7 +479,25 @@ export const AudioCanvas = React.memo(
         nodes.set(bin.key, { group, hitTarget, lastK: NaN, lastBaseHit: NaN });
       }
 
+      // Cache unique world-space segments. Grouping them into two paths keeps
+      // panning cheap even when the entire library is visible.
+      const links: SceneState['links'] = [];
+      if (currentView === 'melody') {
+        const positions = new Map(worldPoints.map(p => [p.track.id, p]));
+        for (const { x, y, track } of worldPoints) {
+          for (const { trackId, evidence } of track.passageMatches ?? []) {
+            const to = positions.get(trackId);
+            if (!to || track.id >= trackId) continue;
+            for (const { method, score } of evidence) {
+              if (score < .6) continue;
+              links.push({ from: track.id, to: trackId, method, segment: `M${x} ${y}L${to.x} ${to.y}` });
+            }
+          }
+        }
+      }
+
       const nextScene: SceneState = {
+        links,
         isDark,
         view: currentView,
         filtered: currentFiltered,
@@ -565,29 +585,45 @@ export const AudioCanvas = React.memo(
           }
         }
 
+        if (scene.links.length) {
+          const paths = { melody: '', arrangement: '' };
+          for (const { from, to, method, segment } of scene.links) {
+            if (from !== sel?.id && to !== sel?.id) paths[method] += segment;
+          }
+          for (const [method, d] of Object.entries(paths)) {
+            if (d) connectionsEl.append(svgEl('path', {
+              d, class: `map-link ${method}-ray`, 'vector-effect': 'non-scaling-stroke',
+              transform: `translate(${transform.x} ${transform.y}) scale(${transform.k})`,
+            }));
+          }
+        }
+
         // Selected track beacon + subtle neighbor affinity rays
         if (sel && scene.filteredIds.has(sel.id) && positionOf(sel)) {
           const point = screenPosition(sel);
           if (point) {
-            // Let the SVG viewport clip the four lines. Either endpoint can be
+            // Let the SVG viewport clip the lines. Either endpoint can be
             // offscreen while part of the connection is still visible.
             const markerVisible = (id: string) => scene.nodes.get(id)?.group.isConnected;
             const connFrag = document.createDocumentFragment();
-            for (const neighborId of sel.neighbors.slice(0, 4)) {
+            for (const neighborId of visibleNeighbors(sel)) {
               if (!scene.filteredIds.has(neighborId)) continue;
               const neighbor = idMap.get(neighborId);
               if (!neighbor) continue;
               const np = screenPosition(neighbor);
               if (np) {
-                connFrag.append(
-                  svgEl('line', {
-                    x1: point.x,
-                    y1: point.y,
-                    x2: np.x,
-                    y2: np.y,
-                    class: 'neighbor-ray',
-                  }),
-                );
+                const methods = sel.passageMatches?.find(m => m.trackId === neighborId)?.evidence.map(e => e.method) ?? ['music'];
+                const dx = np.x - point.x, dy = np.y - point.y;
+                // Separate parallel lines by four screen pixels at every zoom.
+                methods.forEach((method, index) => {
+                  const offset = methods.length === 1 ? 0 : (index ? 2 : -2) / (Math.hypot(dx, dy) || 1);
+                  connFrag.append(svgEl('line', {
+                    x1: point.x - dy * offset, y1: point.y + dx * offset,
+                    x2: np.x - dy * offset, y2: np.y + dx * offset,
+                    class: method === 'music' ? 'neighbor-ray' : `neighbor-ray ${method}-ray`,
+                    'data-target': neighborId, 'data-method': method,
+                  }));
+                });
                 if (!markerVisible(neighborId)) continue;
                 const endpoint = svgEl('g', {
                   transform: `translate(${np.x} ${np.y}) scale(${starScale(transform.k)})`,
@@ -627,10 +663,12 @@ export const AudioCanvas = React.memo(
           return Boolean(entry && entry.k === transform.k && entry.selected === (id === sel?.id));
         };
 
+        const linkedIds = sel?.passageMatches ? new Set(visibleNeighbors(sel)) : undefined;
         candidates.sort(
           (a, b) =>
             Number(b.track.id === sel?.id) - Number(a.track.id === sel?.id) ||
             Number(b.track.id === cur?.id) - Number(a.track.id === cur?.id) ||
+            (linkedIds && Number(linkedIds.has(b.track.id)) - Number(linkedIds.has(a.track.id))) ||
             Number(hasValidPref(b.track.id)) - Number(hasValidPref(a.track.id)) ||
             b.isolation - a.isolation ||
             (a.track.id < b.track.id ? -1 : a.track.id > b.track.id ? 1 : 0),
@@ -922,7 +960,9 @@ export const AudioCanvas = React.memo(
         return;
       }
       const { min, max } = getZoomBounds();
-      const k = clampZoom(Math.max(transformRef.current.k, 1.35), min, max);
+      // Spread closely linked stars far enough apart to inspect both lines.
+      const focusZoom = sel?.passageMatches?.length ? 3.5 : 1.35;
+      const k = clampZoom(Math.max(transformRef.current.k, focusZoom), min, max);
       const vis = visibleCanvasBounds();
       transformRef.current = clampCamera({
         k,
@@ -1349,7 +1389,7 @@ export const AudioCanvas = React.memo(
           ref={svgRef}
           tabIndex={0}
           role="img"
-          aria-label="Music similarity map. Each point represents one recording. Click a point to select and listen."
+          aria-label={`${view === 'melody' ? 'Melody similarity' : 'Music similarity'} map. Each point represents one recording. Click a point to select and listen.`}
         >
           <defs>
             {COMPOSER_GLOW_STOPS.map(({ id, color }) => (
@@ -1389,7 +1429,13 @@ export const AudioCanvas = React.memo(
                   : 'left-[max(0.5rem,var(--safe-left))] bottom-[max(0.75rem,var(--safe-bottom))]',
           )}
         >
-          <details className="composer-legend text-xs">
+          {view === 'melody' && (
+            <div className="composer-legend mb-1.5 flex w-fit items-center gap-1.5 text-xs text-[var(--ink)]">
+              <span className="link-key melody" aria-hidden="true" />Lead
+              <span className="link-key arrangement ml-2" aria-hidden="true" />Arrangement
+            </div>
+          )}
+          <details className="composer-legend w-fit text-xs">
             <summary className="w-fit cursor-pointer select-none text-[var(--ink)]">Composer colors</summary>
             <div className="subtle-scroll mt-3 grid max-h-[42dvh] grid-cols-2 gap-x-4 gap-y-2 overflow-y-auto pr-1">
               {[...new Set((library?.tracks ?? []).map(t => t.composer))].sort().map(composer => (

@@ -13,11 +13,11 @@ export function robustStandardize(vectors) {
   });
   return {parameters,vectors:vectors.map(v=>v.map((value,i)=>Math.max(-5,Math.min(5,(value-parameters[i].median)/parameters[i].iqr))))};
 }
-export function neighborhoodQuality(vectors,projection,k=10) {
+export function neighborhoodQuality(vectors,projection,k=10,metric=distance) {
   const n=vectors.length;
   let retained=0,penalty=0;
   for(let i=0;i<n;i++) {
-    const original=vectors.map((v,j)=>({j,d:j===i?Infinity:distance(vectors[i],v)})).sort((a,b)=>a.d-b.d);
+    const original=vectors.map((v,j)=>({j,d:j===i?Infinity:metric(vectors[i],v)})).sort((a,b)=>a.d-b.d);
     const ranks=new Map(original.map((v,index)=>[v.j,index+1]));
     const expected=new Set(original.slice(0,k).map(v=>v.j));
     const neighbors=projection.map((v,j)=>({j,d:j===i?Infinity:distance(projection[i],v)})).sort((a,b)=>a.d-b.d).slice(0,k);

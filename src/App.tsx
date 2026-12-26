@@ -4,6 +4,8 @@ import { YouTubePlayback } from '../public/youtube-player.js';
 import { BilibiliPlayback, externalBilibili } from '../public/bilibili-player.js';
 import { canonicalRecordingId, isCanonicalRecording } from '../public/recording-aliases.js';
 import type { LibraryData, MusicLayout, PlaybackProvider, SourceEntry, SourceInventory, Track, VideoSource, ViewMode } from '@/types';
+import { visibleNeighbors } from '@/lib/passage-layout';
+import { usePassageLayout } from '@/hooks/usePassageLayout';
 import { useTheme } from '@/hooks/useTheme';
 import { useViewportLayout } from '@/hooks/useViewportLayout';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -15,6 +17,16 @@ import { TransportDock } from '@/components/TransportDock';
 import { InfoDialogs, type InfoDialog } from '@/components/InfoDialogs';
 
 const RETRY_REGEX = /could not|not responded|unavailable|failed|refused|does not allow|Invalid/;
+
+const SCORE_OPTIONS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+
+function loadMinimumScore() {
+  try {
+    const saved = Number(localStorage.getItem('musphere-min-score'));
+    if (SCORE_OPTIONS.includes(saved)) return saved;
+  } catch {}
+  return 0.6;
+}
 
 function assetUrl(relPath: string): string {
   return new URL(relPath, document.baseURI).href;
@@ -41,7 +53,7 @@ export function App() {
   const { isDark, toggleTheme } = useTheme();
   const viewport = useViewportLayout();
 
-  const [library, setLibrary] = React.useState<LibraryData | null>(null);
+  const [music, setMusic] = React.useState<LibraryData | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [provider, setProvider] = React.useState<PlaybackProvider>(loadProvider);
   const [youtubeSources, setYoutubeSources] = React.useState<Map<string, SourceEntry>>(() => new Map());
@@ -58,8 +70,22 @@ export function App() {
   const [isFullscreen, setIsFullscreen] = React.useState(false);
 
   // Filters & view state
-  const [view, setView] = React.useState<ViewMode>('similarity');
+  const [requestedView, requestView] = React.useState<ViewMode>(() => {
+    const value = new URLSearchParams(location.search).get('view');
+    return value === 'melody' || value === 'arrangement' ? 'melody' : 'similarity';
+  });
+  const setView = React.useCallback((next: ViewMode) => {
+    const url = new URL(location.href);
+    if (next !== 'similarity') url.searchParams.set('view', next);
+    else url.searchParams.delete('view');
+    window.history.replaceState(null, '', url.href);
+    requestView(next);
+  }, []);
+  React.useEffect(() => {
+    if (new URLSearchParams(location.search).get('view') === 'arrangement') setView('melody');
+  }, [setView]);
   const [query, setQuery] = React.useState('');
+  const [minimumScore, setMinimumScore] = React.useState(loadMinimumScore);
   const [composer, setComposer] = React.useState('');
   const [savedOnly, setSavedOnly] = React.useState(false);
   const [saved, setSaved] = React.useState<Set<string>>(loadSavedSet);
@@ -95,7 +121,24 @@ export function App() {
     noticeTimerRef.current = setTimeout(() => setNoticeText(null), 4500);
   }, []);
 
-  const tracks = library?.tracks ?? [];
+  const handleLayoutFailure = React.useCallback(() => {
+    setView('similarity');
+    showNotice('Melody data unavailable. Choose Melody similarity to retry.');
+  }, [setView, showNotice]);
+  const melody = usePassageLayout(music, requestedView === 'melody', handleLayoutFailure);
+  const layouts = { similarity: music, melody };
+  const view = layouts[requestedView] ? requestedView : 'similarity';
+  const library = layouts[view];
+
+  // Keep map positions and raw scores intact. Lines, recommendations, and playback
+  // all follow the same filtered neighbor IDs.
+  const tracks = React.useMemo<Track[]>(() => (library?.tracks ?? []).map(track => {
+    const passageMatches = track.passageMatches
+      ?.filter(match => match.score >= minimumScore)
+      .map(match => ({ ...match, evidence: match.evidence.filter(e => e.score >= minimumScore) }));
+    const matches = passageMatches ?? track.musicNeighbors?.filter(match => match.score >= minimumScore) ?? [];
+    return { ...track, passageMatches, neighbors: matches.map(match => match.trackId) };
+  }), [library, minimumScore]);
   const byId = React.useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   const composers = React.useMemo(
     () => [...new Set(tracks.map((t) => t.composer))].sort(),
@@ -146,8 +189,7 @@ export function App() {
 
   const neighbors = React.useMemo(() => {
     if (!selected) return [];
-    return selected.neighbors
-      .slice(0, 4)
+    return visibleNeighbors(selected)
       .map((id) => byId.get(id))
       .filter((t): t is Track => Boolean(t));
   }, [selected, byId]);
@@ -780,7 +822,7 @@ export function App() {
         if (cancelled) return;
 
         setLoadError(null);
-        setLibrary(libData);
+        setMusic(libData);
         const trackMap = new Map(libData.tracks.map((t) => [t.id, t]));
         setSaved((prev) => new Set([...prev].map(canonicalRecordingId).filter((id) => trackMap.has(id))));
 
@@ -974,7 +1016,7 @@ export function App() {
 
         {/* Minimal Floating Canvas HUD */}
         <TopHud
-          view={view}
+          view={requestedView}
           onViewChange={setView}
           libraryOpen={libraryOpen}
           onToggleLibrary={toggleLibrary}
@@ -1043,8 +1085,24 @@ export function App() {
             onNext={nextTrack}
             onToggleLoop={toggleLoop}
             onToggleAutoplay={toggleAutoplay}
+            view={view}
+            minimumScore={minimumScore}
+            scoreOptions={SCORE_OPTIONS}
+            onMinimumScoreChange={score => {
+              setMinimumScore(score);
+              try {
+                localStorage.setItem('musphere-min-score', String(score));
+              } catch {
+                showNotice('The minimum score will apply for this session only.');
+              }
+            }}
             neighbors={neighbors}
             onSelectNeighbor={handleNeighborSelect}
+            onPlayPassage={(track, start) => {
+              if (!localAudioMode || !sourceFor(track)) return;
+              selectTrack(track, true, true);
+              if (audioRef.current) audioRef.current.currentTime = start;
+            }}
             videoFrameRef={videoFrameRef}
           />
 
@@ -1103,7 +1161,7 @@ export function App() {
           </div>
         )}
 
-        <InfoDialogs library={library} active={infoDialog} onClose={() => setInfoDialog(null)} />
+        <InfoDialogs view={view} library={library} active={infoDialog} onClose={() => setInfoDialog(null)} />
       </div>
     </TooltipProvider>
   );
