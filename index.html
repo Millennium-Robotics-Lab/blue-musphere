@@ -1,9 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Blue Musphere" />
     <meta name="theme-color" content="#071630" />
     <meta
       name="description"
@@ -29,9 +33,18 @@
         try {
           const saved = localStorage.getItem('musphere-theme');
           const dark = saved !== 'light';
-          document.documentElement.classList.toggle('dark', dark);
-          const meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', dark ? '#071630' : '#3164a4');
+          const color = dark ? '#071630' : '#3164a4';
+          const root = document.documentElement;
+          root.classList.toggle('dark', dark);
+          root.style.colorScheme = dark ? 'dark' : 'light';
+          root.style.backgroundColor = color;
+          const existing = document.querySelector('meta[name="theme-color"]');
+          if (existing && existing.getAttribute('content') !== color) {
+            const meta = document.createElement('meta');
+            meta.name = 'theme-color';
+            meta.content = color;
+            existing.replaceWith(meta);
+          }
         } catch {}
       })();
     </script>

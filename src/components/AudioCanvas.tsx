@@ -237,6 +237,7 @@ export const AudioCanvas = React.memo(
     const transformRef = React.useRef<CameraTransform>({ x: 0, y: 0, k: 1 });
     const sizeRef = React.useRef<{ w: number; h: number }>({ w: 1, h: 1 });
     const wrapOriginRef = React.useRef<{ left: number; top: number }>({ left: 0, top: 0 });
+    const headerBottomRef = React.useRef(0);
     const hudObstaclesRef = React.useRef<RectBox[]>([]);
     const dragRef = React.useRef<{ id: number; x: number; y: number; tx: number; ty: number } | null>(null);
     const pinchRef = React.useRef<{ distance: number; midX: number; midY: number } | null>(null);
@@ -256,6 +257,10 @@ export const AudioCanvas = React.memo(
       if (!wrapEl) return;
       const mapRect = wrapEl.getBoundingClientRect();
       wrapOriginRef.current = { left: mapRect.left, top: mapRect.top };
+      const headerEl = document.querySelector('header');
+      headerBottomRef.current = headerEl
+        ? Math.max(0, headerEl.getBoundingClientRect().bottom - mapRect.top)
+        : 0;
       const boxes: RectBox[] = [];
       for (const el of [toolsRef.current, captionRef.current]) {
         if (!el) continue;
@@ -281,7 +286,7 @@ export const AudioCanvas = React.memo(
       return {
         left: 16,
         right: w - 16,
-        top: 66,
+        top: Math.max(66, Math.ceil(headerBottomRef.current) + 6),
         bottom: h - 72,
       };
     }, []);
@@ -1322,6 +1327,8 @@ export const AudioCanvas = React.memo(
       };
 
       const onLostCapture = (event: PointerEvent) => {
+        // Ignore bubbled lostpointercapture from child stars/labels when svg takes capture on touch.
+        if (event.target !== svg) return;
         const wasPanning = Boolean(dragRef.current?.id === event.pointerId && suppressClickRef.current && !pinchRef.current);
         pointersRef.current.delete(event.pointerId);
         if (dragRef.current?.id === event.pointerId) dragRef.current = null;

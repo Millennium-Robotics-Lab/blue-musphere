@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ThemeMode } from '@/types';
 
 const STORAGE_KEY = 'musphere-theme';
+const THEME_COLORS: Record<ThemeMode, string> = {
+  dark: '#071630',
+  light: '#3164a4',
+};
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -21,10 +25,26 @@ export function useTheme() {
   const [theme, setThemeState] = useState<ThemeMode>(getInitialTheme);
 
   const applyTheme = useCallback((next: ThemeMode) => {
-    document.documentElement.classList.toggle('dark', next === 'dark');
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', next === 'dark' ? '#071630' : '#3164a4');
+    const dark = next === 'dark';
+    const color = THEME_COLORS[next];
+    const root = document.documentElement;
+    root.classList.toggle('dark', dark);
+    root.style.colorScheme = next;
+    root.style.backgroundColor = color;
+    if (document.body) {
+      document.body.style.backgroundColor = color;
+    }
+    const existing = document.querySelector('meta[name="theme-color"]');
+    if (existing?.getAttribute('content') !== color) {
+      // Replace the meta node so iOS WebKit repaints browser and home-screen chrome on theme switches.
+      const meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      meta.content = color;
+      if (existing) {
+        existing.replaceWith(meta);
+      } else {
+        document.head.append(meta);
+      }
     }
   }, []);
 

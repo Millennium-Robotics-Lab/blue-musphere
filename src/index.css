@@ -53,7 +53,7 @@
 
 .dark {
   color-scheme: dark;
-  --canvas-bg: #0b121b;
+  --canvas-bg: #071630;
   --canvas-dot: rgba(132, 184, 232, 0.11);
   --surface: rgba(16, 25, 37, 0.95);
   --surface-panel: #101926;
@@ -148,6 +148,7 @@
 .canvas-surface {
   background-color: var(--canvas-bg);
   contain: strict;
+  touch-action: none;
 }
 
 .sky-backdrop {
@@ -195,7 +196,9 @@
   height: 100%;
   touch-action: none;
   cursor: grab;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #map:active {
@@ -326,6 +329,10 @@
   paint-order: stroke;
   stroke-linejoin: round;
   pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   cursor: pointer;
 }
 

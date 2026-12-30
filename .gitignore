@@ -5,6 +5,7 @@ node_modules/
 # Local-only research, archives, and handoff notes
 research/
 archives/
+launch-video/
 YOUTUBE_MIGRATION_HANDOFF.md
 public/game-context.json
 
