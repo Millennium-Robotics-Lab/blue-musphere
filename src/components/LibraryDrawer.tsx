@@ -12,6 +12,8 @@ interface LibraryDrawerProps {
   open: boolean;
   onClose: () => void;
   viewportLayout: ViewportLayout;
+  isCoarsePointer: boolean;
+  searchFocusNonce: number;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   query: string;
   onQueryChange: (value: string) => void;
@@ -34,6 +36,8 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
   open,
   onClose,
   viewportLayout,
+  isCoarsePointer,
+  searchFocusNonce,
   searchInputRef,
   query,
   onQueryChange,
@@ -49,18 +53,23 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
   onSelectTrack,
   onShuffle,
 }: LibraryDrawerProps) {
+  const lastFocusNonceRef = React.useRef(searchFocusNonce);
   React.useEffect(() => {
+    const focusRequested = searchFocusNonce !== lastFocusNonceRef.current;
+    lastFocusNonceRef.current = searchFocusNonce;
     if (!open) {
       if (document.activeElement === searchInputRef.current) {
         searchInputRef.current?.blur();
       }
       return;
     }
+    // Avoid popping up the iOS software keyboard when opening the library via touch; keep focus for desktop and `/`.
+    if (isCoarsePointer && !focusRequested) return;
     const input = searchInputRef.current;
     if (!input) return;
     input.focus({ preventScroll: true });
     input.select();
-  }, [open, searchInputRef]);
+  }, [open, isCoarsePointer, searchFocusNonce, searchInputRef]);
 
   const resultsRef = React.useRef<HTMLDivElement>(null);
   const navigateResults = (event: React.KeyboardEvent<HTMLElement>) => {
@@ -89,10 +98,10 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
       className={cn(
         'panel-surface fixed z-25 flex flex-col rounded-2xl p-3 transition-[transform,translate,opacity] duration-200 ease-out',
         isMobile
-          ? 'inset-x-2 mx-auto top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom))] max-w-[480px]'
+          ? 'left-[max(0.5rem,var(--safe-left))] right-[max(0.5rem,var(--safe-right))] mx-auto top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom),calc(var(--keyboard-inset,0px)+0.5rem))] max-w-[480px]'
           : isLandscape
-            ? 'overflow-y-auto [&>*]:shrink-0 left-[max(0.5rem,var(--safe-left))] top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(320px,50vw)]'
-            : 'left-3 top-[60px] bottom-[88px] xl:bottom-[60px] w-[min(312px,calc(100vw-24px))]',
+            ? 'subtle-scroll overflow-y-auto [&>*]:shrink-0 left-[max(0.5rem,var(--safe-left))] top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom),calc(var(--keyboard-inset,0px)+0.5rem))] w-[min(320px,calc(50vw-var(--safe-left)))]'
+            : 'left-3 top-[60px] bottom-[max(88px,calc(var(--keyboard-inset,0px)+12px))] xl:bottom-[max(60px,calc(var(--keyboard-inset,0px)+12px))] w-[min(312px,calc(100vw-24px))]',
         open
           ? 'translate-x-0 opacity-100 pointer-events-auto'
           : '-translate-x-[calc(100%+24px)] opacity-0 pointer-events-none',
@@ -121,7 +130,15 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
           id="search"
           aria-controls="track-list"
           onKeyDown={navigateResults}
+          onBlur={() => {
+            if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+          }}
           type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder="Title, number, or credit"

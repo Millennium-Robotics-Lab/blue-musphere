@@ -17,6 +17,8 @@ async function checkTouchTargets(page, selector) {
 module.exports = async function testMobile(browser, devices) {
   await testAudioDock(browser, devices);
   await testHomeScreenThemeAndTouchDrag(browser, devices);
+  await testIosSafariAndPwaSupport(browser, devices);
+  await testIosMediaSessionAndPassageSeek(browser, devices);
   const page = await browser.newPage({
     ...devices['iPhone 16'],
     reducedMotion: 'reduce',
@@ -120,6 +122,9 @@ async function testAudioDock(browser, devices) {
       if (width < 640) {
         const seek = await page.locator('#seek').boundingBox();
         assert.ok(seek.width >= dock.width - 100, 'Use the full second row for playback progress');
+      } else {
+        // iOS ignores HTMLMediaElement.volume even in landscape; keep the non-functional volume slider hidden.
+        assert.equal(await page.locator('#volume').count(), 0, 'Volume slider must stay hidden on iOS landscape');
       }
       const sheet = await page.locator('#inspector').boundingBox();
       const legend = await page.locator('.composer-key').boundingBox();
@@ -267,6 +272,327 @@ async function testHomeScreenThemeAndTouchDrag(browser, devices) {
     const tapTrackId = await tapTarget.getAttribute('data-track-id');
     await tapTarget.tap();
     await page.locator(`.selected-label[data-track-id="${tapTrackId}"]`).waitFor();
+  } finally {
+    await context.close();
+  }
+}
+
+async function testIosSafariAndPwaSupport(browser, devices) {
+  const base = process.env.TARGET_URL || 'http://127.0.0.1:4321/';
+  const context = await browser.newContext({
+    ...devices['iPhone 16 Pro'],
+    viewport: { width: 402, height: 874 },
+    reducedMotion: 'reduce',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  try {
+    // Simulate iPhone Safari lacking fullscreen API and running with a controllable visualViewport.
+    await page.addInitScript(() => {
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => false });
+      Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', { configurable: true, value: undefined });
+      const listeners = { resize: new Set(), scroll: new Set() };
+      const vv = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        offsetTop: 0,
+        offsetLeft: 0,
+        pageTop: 0,
+        pageLeft: 0,
+        scale: 1,
+        addEventListener(type, fn) { listeners[type]?.add(fn); },
+        removeEventListener(type, fn) { listeners[type]?.delete(fn); },
+      };
+      Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
+      window.__setVisualViewportHeight = (height) => {
+        vv.width = window.innerWidth;
+        vv.height = height;
+        for (const fn of listeners.resize) fn(new Event('resize'));
+      };
+    });
+
+    await page.goto(base);
+    await page.waitForSelector('.track-label');
+
+    // Verify apple-touch-icon, manifest, and format-detection metadata.
+    const headInfo = await page.evaluate(async () => {
+      const touchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+      const manifest = document.querySelector('link[rel="manifest"]');
+      const format = document.querySelector('meta[name="format-detection"]')?.getAttribute('content');
+      const iconRes = touchIcon ? await fetch(touchIcon.href) : null;
+      const manifestRes = manifest ? await fetch(manifest.href) : null;
+      return {
+        iconSizes: touchIcon?.getAttribute('sizes'),
+        iconStatus: iconRes?.status,
+        iconType: iconRes?.headers.get('content-type'),
+        manifestStatus: manifestRes?.status,
+        format,
+      };
+    });
+    assert.equal(headInfo.iconSizes, '180x180');
+    assert.equal(headInfo.iconStatus, 200);
+    assert.equal(headInfo.iconType, 'image/png');
+    assert.equal(headInfo.manifestStatus, 200);
+    assert.equal(headInfo.format, 'telephone=no');
+
+    // Fullscreen menu item must be hidden on iPhone Safari where Fullscreen API is unavailable.
+    await page.locator('#more-menu').tap();
+    await page.locator('#about-button').waitFor();
+    assert.equal(await page.locator('#fullscreen').count(), 0, 'Fullscreen option must be hidden when unsupported');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('f');
+
+    // Safari gesturestart/gesturechange over #map must be prevented so pinch doesn't zoom the page.
+    const gesturesPrevented = await page.evaluate(() => {
+      const map = document.querySelector('#map');
+      const start = new Event('gesturestart', { bubbles: true, cancelable: true });
+      const change = new Event('gesturechange', { bubbles: true, cancelable: true });
+      map.dispatchEvent(start);
+      map.dispatchEvent(change);
+      return { start: start.defaultPrevented, change: change.defaultPrevented };
+    });
+    assert.deepEqual(gesturesPrevented, { start: true, change: true });
+
+    // Tapping Library on a touch device must NOT auto-focus #search (avoids popping up iOS keyboard).
+    await page.locator('#library-toggle').tap();
+    await page.waitForFunction(() => document.querySelector('#close-library').getBoundingClientRect().left > 0);
+    const libraryCheck = await page.evaluate(() => {
+      const search = document.querySelector('#search');
+      const list = document.querySelector('#track-list');
+      const btn = document.querySelector('#library-toggle');
+      return {
+        searchFocused: document.activeElement === search,
+        searchFontSize: parseFloat(getComputedStyle(search).fontSize),
+        searchUserSelect: getComputedStyle(search).userSelect,
+        enterKeyHint: search.getAttribute('enterkeyhint'),
+        autocorrect: search.getAttribute('autocorrect'),
+        listOverscroll: getComputedStyle(list).overscrollBehavior,
+        buttonTouchAction: getComputedStyle(btn).touchAction,
+      };
+    });
+    assert.equal(libraryCheck.searchFocused, false, 'Touch opening Library must not auto-focus search input');
+    assert.ok(libraryCheck.searchFontSize >= 16, 'Mobile search input must stay >= 16px to prevent iOS zoom');
+    assert.equal(libraryCheck.searchUserSelect, 'text');
+    assert.equal(libraryCheck.enterKeyHint, 'search');
+    assert.equal(libraryCheck.autocorrect, 'off');
+    assert.equal(libraryCheck.listOverscroll, 'contain');
+    assert.equal(libraryCheck.buttonTouchAction, 'manipulation');
+
+    // Shrinking visualViewport (iOS software keyboard) must lift #library-drawer above the keyboard.
+    await page.evaluate(() => window.__setVisualViewportHeight(520));
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--keyboard-inset').trim() === '354px');
+    const drawerWithKeyboard = await page.locator('#library-drawer').boundingBox();
+    assert.ok(
+      drawerWithKeyboard.y + drawerWithKeyboard.height <= 520,
+      `Library drawer must stay above keyboard: ${JSON.stringify(drawerWithKeyboard)}`,
+    );
+    await page.evaluate(() => window.__setVisualViewportHeight(874));
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--keyboard-inset').trim() === '0px');
+
+    // Pressing `/` shortcut must still open Library and focus #search (e.g. hardware keyboard on iPad).
+    await page.locator('#close-library').tap();
+    await page.waitForFunction(() => document.querySelector('#library-drawer').getAttribute('aria-hidden') === 'true');
+    await page.keyboard.press('/');
+    await page.waitForFunction(() => document.activeElement === document.querySelector('#search'));
+    await page.locator('#close-library').tap();
+
+    // Landscape safe areas must keep track labels inside left/right safe insets.
+    await page.setViewportSize({ width: 852, height: 393 });
+    await page.addStyleTag({ content: ':root { --safe-left: 59px; --safe-right: 59px; --safe-bottom: 21px; }' });
+    await page.setViewportSize({ width: 851, height: 393 });
+    await page.setViewportSize({ width: 852, height: 393 });
+    const landscapeBounds = await page.evaluate(() => {
+      const labels = [...document.querySelectorAll('.track-label')].map(el => el.getBoundingClientRect());
+      return {
+        count: labels.length,
+        minLeft: Math.min(...labels.map(r => r.left)),
+        maxRight: Math.max(...labels.map(r => r.right)),
+      };
+    });
+    assert.ok(landscapeBounds.count > 0);
+    assert.ok(landscapeBounds.minLeft >= 59, `Landscape labels overlapped left safe area: ${JSON.stringify(landscapeBounds)}`);
+    assert.ok(landscapeBounds.maxRight <= 852 - 59, `Landscape labels overlapped right safe area: ${JSON.stringify(landscapeBounds)}`);
+
+    // Standalone Home Screen mode must also hide the fullscreen menu item even if fullscreenEnabled is true.
+    const standalonePage = await context.newPage();
+    try {
+      await standalonePage.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', { configurable: true, get: () => true });
+        Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => true });
+        HTMLElement.prototype.requestFullscreen = async () => {};
+      });
+      await standalonePage.goto(base);
+      await standalonePage.waitForSelector('.track-label');
+      await standalonePage.locator('#more-menu').tap();
+      await standalonePage.locator('#about-button').waitFor();
+      assert.equal(await standalonePage.locator('#fullscreen').count(), 0, 'Fullscreen option must be hidden in standalone mode');
+    } finally {
+      await standalonePage.close();
+    }
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+async function testIosMediaSessionAndPassageSeek(browser, devices) {
+  const base = process.env.TARGET_URL || 'http://127.0.0.1:4321/';
+  const live = 'ba-bgm-variant-abd2cff12b0a5d15-original';
+  const original = 'ba-bgm-077-original';
+  const context = await browser.newContext({
+    ...devices['iPhone 16 Pro'],
+    viewport: { width: 402, height: 812 },
+    reducedMotion: 'reduce',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  try {
+    await page.route('**/listen-local/sources.json', route => route.fulfill({
+      json: {
+        version: 1,
+        tracks: [live, original].map(id => ({
+          trackId: id,
+          selectedSource: { videoId: id, url: '/listen-local/audio/' + id, channel: 'Original audio' },
+          candidates: [],
+        })),
+      },
+    }));
+    await page.addInitScript(() => {
+      // Simulate iOS Safari media element: readyState resets to 0 on src change and setting currentTime throws before metadata.
+      const state = new WeakMap();
+      const getState = (el) => {
+        let s = state.get(el);
+        if (!s) {
+          s = { src: '', readyState: 0, currentTime: 0, duration: NaN, paused: true, playbackRate: 1 };
+          state.set(el, s);
+        }
+        return s;
+      };
+      Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+        configurable: true,
+        get() { return getState(this).src; },
+        set(v) {
+          const s = getState(this);
+          s.src = String(v);
+          s.readyState = 0;
+          s.currentTime = 0;
+          s.duration = NaN;
+        },
+      });
+      Object.defineProperty(HTMLMediaElement.prototype, 'readyState', {
+        configurable: true,
+        get() { return getState(this).readyState; },
+      });
+      Object.defineProperty(HTMLMediaElement.prototype, 'duration', {
+        configurable: true,
+        get() { return getState(this).duration; },
+      });
+      Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
+        configurable: true,
+        get() { return getState(this).paused; },
+      });
+      Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+        configurable: true,
+        get() { return getState(this).currentTime; },
+        set(v) {
+          const s = getState(this);
+          if (s.readyState < 1) {
+            throw new DOMException('Invalid state before loadedmetadata', 'InvalidStateError');
+          }
+          s.currentTime = Number(v);
+        },
+      });
+      HTMLMediaElement.prototype.play = async function () {
+        const s = getState(this);
+        s.paused = false;
+        this.dispatchEvent(new Event('play'));
+        this.dispatchEvent(new Event('playing'));
+      };
+      HTMLMediaElement.prototype.pause = function () {
+        const s = getState(this);
+        if (!s.paused) {
+          s.paused = true;
+          this.dispatchEvent(new Event('pause'));
+        }
+      };
+      window.__emitAudioMetadata = (duration = 120) => {
+        const el = document.querySelector('audio');
+        const s = getState(el);
+        s.readyState = 1;
+        s.duration = duration;
+        el.dispatchEvent(new Event('loadedmetadata'));
+      };
+
+      // Capture MediaSession action handlers and position state updates.
+      window.__msHandlers = {};
+      window.__msPositions = [];
+      const ms = navigator.mediaSession;
+      if (ms) {
+        const origSetAction = ms.setActionHandler.bind(ms);
+        ms.setActionHandler = (action, handler) => {
+          window.__msHandlers[action] = handler;
+          try { origSetAction(action, handler); } catch {}
+        };
+        const origSetPosition = ms.setPositionState ? ms.setPositionState.bind(ms) : null;
+        ms.setPositionState = (pos) => {
+          window.__msPositions.push(pos ? { ...pos } : null);
+          try { origSetPosition?.(pos); } catch {}
+        };
+      }
+    });
+
+    await page.goto(new URL('listen-local/?view=melody#' + live, base).href);
+    await page.locator('#map[aria-label^="Melody"]').waitFor();
+    await page.locator('#inspector-toggle').tap();
+    await page.getByRole('button', { name: 'Expand track details' }).tap();
+
+    // Verify MediaSession metadata & registered handlers.
+    const initialMs = await page.evaluate(() => ({
+      title: navigator.mediaSession?.metadata?.title,
+      artist: navigator.mediaSession?.metadata?.artist,
+      artwork: navigator.mediaSession?.metadata?.artwork?.map(a => a.src) ?? [],
+      actions: Object.keys(window.__msHandlers).filter(k => typeof window.__msHandlers[k] === 'function').sort(),
+    }));
+    assert.equal(initialMs.title, 'Burning love');
+    assert.ok(initialMs.artist && initialMs.artist.length > 0);
+    assert.ok(initialMs.artwork.some(src => src.endsWith('/apple-touch-icon.png')));
+    assert.ok(initialMs.artwork.some(src => src.endsWith('/icon-512.png')));
+    assert.deepEqual(initialMs.actions, ['nexttrack', 'pause', 'play', 'previoustrack', 'seekto']);
+
+    // Tap Match passage jump while readyState === 0; seek must queue without throwing and apply on loadedmetadata.
+    await page.locator('#neighbors').getByRole('button', { name: /Play Burning love \(77\) from/ }).tap();
+    await page.waitForURL(u => u.hash === '#' + original);
+    assert.equal(await page.locator('audio').evaluate(el => el.currentTime), 0, 'Before metadata, iOS audio remains at 0');
+    await page.evaluate(() => window.__emitAudioMetadata(135));
+    const afterMeta = await page.evaluate(() => ({
+      currentTime: document.querySelector('audio').currentTime,
+      playbackState: navigator.mediaSession?.playbackState,
+      lastPosition: window.__msPositions.filter(Boolean).at(-1),
+    }));
+    assert.equal(afterMeta.currentTime, 0.4, 'Pending passage seek must apply once loadedmetadata fires');
+    assert.equal(afterMeta.playbackState, 'playing');
+    assert.deepEqual(afterMeta.lastPosition, { duration: 135, playbackRate: 1, position: 0.4 });
+
+    // Lock Screen seekto, pause, play, nexttrack, previoustrack handlers must drive LocalPlayback cleanly.
+    await page.evaluate(() => window.__msHandlers.seekto({ seekTime: 42.5 }));
+    assert.equal(await page.locator('audio').evaluate(el => el.currentTime), 42.5);
+    assert.equal((await page.evaluate(() => window.__msPositions.filter(Boolean).at(-1))).position, 42.5);
+
+    await page.evaluate(() => window.__msHandlers.pause());
+    assert.equal(await page.evaluate(() => navigator.mediaSession?.playbackState), 'paused');
+
+    await page.evaluate(() => window.__msHandlers.play());
+    assert.equal(await page.evaluate(() => navigator.mediaSession?.playbackState), 'playing');
+
+    await page.evaluate(() => window.__msHandlers.nexttrack());
+    await page.waitForURL(u => u.hash === '#' + live);
+    await page.evaluate(() => window.__msHandlers.previoustrack());
+    await page.waitForURL(u => u.hash === '#' + original);
+
+    assert.deepEqual(errors, []);
   } finally {
     await context.close();
   }

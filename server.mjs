@@ -4,8 +4,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
-const types = {'.jpg':'image/jpeg','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.ogg':'audio/ogg','.mp3':'audio/mpeg','.wav':'audio/wav','.flac':'audio/flac','.m4a':'audio/mp4','.svg':'image/svg+xml','.woff2':'font/woff2'};
-const compressible = new Set(['.html','.js','.css','.json','.svg']);
+const types = {'.jpg':'image/jpeg','.png':'image/png','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.ogg':'audio/ogg','.mp3':'audio/mpeg','.wav':'audio/wav','.flac':'audio/flac','.m4a':'audio/mp4','.svg':'image/svg+xml','.woff2':'font/woff2'};
+const compressible = new Set(['.html','.js','.css','.json','.svg','.webmanifest']);
 export function rangeFor(header, size) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(header || '');
   if (!m || (!m[1] && !m[2])) return null;

@@ -7,6 +7,7 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  --keyboard-inset: 0px;
   --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Zen Kaku Gothic New', 'Hiragino Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
   --canvas-bg: #3164a4;
   --canvas-dot: rgba(34, 80, 118, 0.12);
@@ -103,6 +104,11 @@
     box-sizing: border-box;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   html,
   body,
   #root {
@@ -126,6 +132,24 @@
   summary,
   #map {
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  summary {
+    touch-action: manipulation;
+  }
+
+  button,
+  summary,
+  header a {
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   button:focus-visible,
@@ -386,6 +410,8 @@
 .subtle-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -612,7 +638,7 @@
   }
 
   [data-audio-dock] #library-drawer {
-    bottom: var(--dock-clearance);
+    bottom: max(var(--dock-clearance), calc(var(--keyboard-inset, 0px) + 8px));
   }
 
   [data-audio-dock] #notice {

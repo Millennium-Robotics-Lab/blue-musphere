@@ -11,6 +11,9 @@ const COPY_FILES = [
   'app.js',
   'style.css',
   'favicon.svg',
+  'apple-touch-icon.png',
+  'icon-512.png',
+  'manifest.webmanifest',
   'atlas.json',
   'melody-layout.json',
 ];

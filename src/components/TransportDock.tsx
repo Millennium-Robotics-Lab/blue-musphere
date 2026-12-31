@@ -1,6 +1,7 @@
 import { externalBilibili } from '../../public/bilibili-player.js';
 import * as React from 'react';
 import { localAudioMode } from '@/lib/local-playback';
+import { supportsProgrammaticVolume } from '@/lib/platform';
 import { ListMusic, Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import type { YouTubePlayback } from '../../public/youtube-player.js';
 import type { PlaybackProvider, Track, VideoSource } from '@/types';
@@ -51,6 +52,7 @@ export const TransportDock = React.memo(function TransportDock({
   const [elapsed, setElapsed] = React.useState(0);
   const [duration, setDuration] = React.useState(0);
   const isBilibili = provider === 'bilibili';
+  const showVolumeControl = React.useMemo(supportsProgrammaticVolume, []);
 
   React.useEffect(() => {
     if (isBilibili) {
@@ -64,11 +66,16 @@ export const TransportDock = React.memo(function TransportDock({
       setElapsed(player.currentTime);
       setDuration(player.duration);
     };
+    sync();
     player.addEventListener('timeupdate', sync);
     player.addEventListener('loadedmetadata', sync);
+    player.addEventListener('durationchange', sync);
+    player.addEventListener('seeked', sync);
     return () => {
       player.removeEventListener('timeupdate', sync);
       player.removeEventListener('loadedmetadata', sync);
+      player.removeEventListener('durationchange', sync);
+      player.removeEventListener('seeked', sync);
     };
   }, [audioRef, current, isBilibili, activeSource]);
 
@@ -81,7 +88,7 @@ export const TransportDock = React.memo(function TransportDock({
       aria-hidden={!visible}
       className={cn(
         'player hud-surface fixed bottom-[max(0.75rem,var(--safe-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl px-3.5 py-2 transition-[transform,translate,opacity,visibility] duration-200 ease-out',
-        'w-[min(600px,calc(100vw-24px))]',
+        'w-[min(600px,calc(100vw-max(1.5rem,var(--safe-left)+var(--safe-right)+1rem)))]',
         visible
           ? 'translate-y-0 opacity-100 pointer-events-auto visible'
           : 'translate-y-[calc(100%+28px)] opacity-0 pointer-events-none invisible',
@@ -214,30 +221,32 @@ export const TransportDock = React.memo(function TransportDock({
         )}
       </div>
 
-      {/* Volume */}
-      <div className={cn('hidden sm:flex items-center gap-1.5 w-[96px] shrink-0', isBilibili && 'opacity-45 pointer-events-none')}>
-        <Button
-          variant="icon"
-          size="icon"
-          disabled={isBilibili}
-          aria-label={volume === 0 ? 'Unmute' : 'Mute'}
-          onClick={() => onVolumeChange(volume === 0 ? 0.65 : 0)}
-          className="h-7 w-7 shrink-0"
-        >
-          {volume === 0 ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-        </Button>
-        <Slider
-          id="volume"
-          thumbLabel="Volume"
-          disabled={isBilibili}
-          min={0}
-          max={1}
-          step={0.01}
-          value={[volume]}
-          onValueChange={([value]) => onVolumeChange(value)}
-          className="w-16"
-        />
-      </div>
+      {/* Volume (hidden on iOS where WebKit ignores programmatic HTMLMediaElement.volume) */}
+      {showVolumeControl && (
+        <div className={cn('hidden sm:flex items-center gap-1.5 w-[96px] shrink-0', isBilibili && 'opacity-45 pointer-events-none')}>
+          <Button
+            variant="icon"
+            size="icon"
+            disabled={isBilibili}
+            aria-label={volume === 0 ? 'Unmute' : 'Mute'}
+            onClick={() => onVolumeChange(volume === 0 ? 0.65 : 0)}
+            className="h-7 w-7 shrink-0"
+          >
+            {volume === 0 ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+          </Button>
+          <Slider
+            id="volume"
+            thumbLabel="Volume"
+            disabled={isBilibili}
+            min={0}
+            max={1}
+            step={0.01}
+            value={[volume]}
+            onValueChange={([value]) => onVolumeChange(value)}
+            className="w-16"
+          />
+        </div>
+      )}
     </footer>
   );
 });

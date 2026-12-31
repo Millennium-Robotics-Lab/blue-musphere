@@ -385,7 +385,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
             )
           : isLandscape
             ? cn(
-                'right-[max(0.5rem,var(--safe-right))] top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(360px,50vw)] rounded-2xl',
+                'right-[max(0.5rem,var(--safe-right))] top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom))] w-[min(360px,calc(50vw-var(--safe-right)))] rounded-2xl',
                 open
                   ? 'translate-x-0 opacity-100 pointer-events-auto visible'
                   : 'translate-x-[calc(100%+32px)] opacity-0 pointer-events-none invisible',

@@ -36,6 +36,7 @@ interface TopHudProps {
   autoExplore: boolean;
   onToggleAutoExplore: () => void;
   isFullscreen: boolean;
+  fullscreenSupported: boolean;
   onToggleFullscreen: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
@@ -58,6 +59,7 @@ export function TopHud({
   autoExplore,
   onToggleAutoExplore,
   isFullscreen,
+  fullscreenSupported,
   onToggleFullscreen,
   isDark,
   onToggleTheme,
@@ -239,14 +241,18 @@ export function TopHud({
               <span>{autoExplore ? 'Stop auto-explore' : 'Auto-explore (25s)'}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator className="sm:hidden" />
-            <DropdownMenuItem id="fullscreen" onSelect={onToggleFullscreen}>
-              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
-              <span>{isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
-              <kbd className="hidden sm:inline-block ml-auto rounded border border-[var(--border)] px-1 text-[10px] text-[var(--ink-muted)]">
-                F
-              </kbd>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {fullscreenSupported && (
+              <>
+                <DropdownMenuItem id="fullscreen" onSelect={onToggleFullscreen}>
+                  {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
+                  <span>{isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</span>
+                  <kbd className="hidden sm:inline-block ml-auto rounded border border-[var(--border)] px-1 text-[10px] text-[var(--ink-muted)]">
+                    F
+                  </kbd>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem id="audit-button" onSelect={() => onOpenInfo('audit')}>
               <Database className="h-3.5 w-3.5" />
               <span>Data quality</span>

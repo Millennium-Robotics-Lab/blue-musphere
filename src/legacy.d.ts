@@ -57,7 +57,8 @@ declare module '*/youtube-player.js' {
     readonly duration: number;
     volume: number;
     constructor(container: string, report: (message: string) => void);
-    load(source: { videoId: string; url: string; title: string; channel: string } | null, autoplay?: boolean): void;
+    load(source: { videoId: string; url: string; title: string; channel: string } | null, autoplay?: boolean, startTime?: number): void;
+    seekTo?(value: number, fastSeek?: boolean): void;
     retry(): void;
     play(): void;
     pause(): void;

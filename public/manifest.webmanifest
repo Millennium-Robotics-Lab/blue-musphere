@@ -1,0 +1,21 @@
+{
+  "name": "Blue Musphere",
+  "short_name": "Blue Musphere",
+  "description": "Explore Blue Archive soundtrack recordings on an interactive music similarity map.",
+  "display": "standalone",
+  "background_color": "#071630",
+  "theme_color": "#071630",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -238,6 +238,7 @@ export const AudioCanvas = React.memo(
     const sizeRef = React.useRef<{ w: number; h: number }>({ w: 1, h: 1 });
     const wrapOriginRef = React.useRef<{ left: number; top: number }>({ left: 0, top: 0 });
     const headerBottomRef = React.useRef(0);
+    const safeInsetsRef = React.useRef<{ left: number; right: number }>({ left: 0, right: 0 });
     const hudObstaclesRef = React.useRef<RectBox[]>([]);
     const dragRef = React.useRef<{ id: number; x: number; y: number; tx: number; ty: number } | null>(null);
     const pinchRef = React.useRef<{ distance: number; midX: number; midY: number } | null>(null);
@@ -261,6 +262,11 @@ export const AudioCanvas = React.memo(
       headerBottomRef.current = headerEl
         ? Math.max(0, headerEl.getBoundingClientRect().bottom - mapRect.top)
         : 0;
+      const headerStyle = headerEl ? getComputedStyle(headerEl) : null;
+      safeInsetsRef.current = {
+        left: headerStyle ? parseFloat(headerStyle.paddingLeft) || 0 : 0,
+        right: headerStyle ? parseFloat(headerStyle.paddingRight) || 0 : 0,
+      };
       const boxes: RectBox[] = [];
       for (const el of [toolsRef.current, captionRef.current]) {
         if (!el) continue;
@@ -284,8 +290,8 @@ export const AudioCanvas = React.memo(
     const plotBounds = React.useCallback(() => {
       const { w, h } = sizeRef.current;
       return {
-        left: 16,
-        right: w - 16,
+        left: Math.max(16, Math.ceil(safeInsetsRef.current.left) + 8),
+        right: w - Math.max(16, Math.ceil(safeInsetsRef.current.right) + 8),
         top: Math.max(66, Math.ceil(headerBottomRef.current) + 6),
         bottom: h - 72,
       };
@@ -1343,7 +1349,14 @@ export const AudioCanvas = React.memo(
         }
       };
 
+      const preventSafariGesture = (event: Event) => {
+        event.preventDefault();
+      };
+
       svg.addEventListener('wheel', onWheel, { passive: false });
+      svg.addEventListener('gesturestart', preventSafariGesture, { passive: false });
+      svg.addEventListener('gesturechange', preventSafariGesture, { passive: false });
+      svg.addEventListener('gestureend', preventSafariGesture, { passive: false });
       svg.addEventListener('pointerdown', onPointerDown);
       svg.addEventListener('lostpointercapture', onLostCapture);
       window.addEventListener('pointermove', onPointerMove);
@@ -1357,6 +1370,9 @@ export const AudioCanvas = React.memo(
         skipLabelsAfter.current = Infinity;
         ambient.classList.remove('zoom-hidden');
         svg.removeEventListener('wheel', onWheel);
+        svg.removeEventListener('gesturestart', preventSafariGesture);
+        svg.removeEventListener('gesturechange', preventSafariGesture);
+        svg.removeEventListener('gestureend', preventSafariGesture);
         svg.removeEventListener('pointerdown', onPointerDown);
         svg.removeEventListener('lostpointercapture', onLostCapture);
         window.removeEventListener('pointermove', onPointerMove);
@@ -1426,7 +1442,7 @@ export const AudioCanvas = React.memo(
         <div
           ref={captionRef}
           className={cn(
-            'composer-key absolute z-10 transition-none max-w-[calc(100vw-24px)]',
+            'composer-key absolute z-10 transition-none max-w-[calc(100vw-var(--safe-left)-var(--safe-right)-16px)]',
             viewportLayout === 'desktop'
               ? 'left-3 top-[66px]'
               : viewportLayout === 'landscape'

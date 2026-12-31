@@ -29,6 +29,25 @@ test('static serving supports HEAD and ranges but exposes no audio or private fi
  for(const file of ['/audio/ba-bgm-1-original','/.local/audio-files.json','/%2e%2e%2fpackage.json'])assert.equal((await fetch(url+file)).status,404);
  assert.equal((await fetch(url,{method:'POST'})).status,405);
 });
+test('iOS touch icons and web app manifest are served with correct MIME types and dimensions',async()=>{
+ for(const [file,size] of [['/apple-touch-icon.png',180],['/icon-512.png',512]]){
+  const res=await fetch(url+file);
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get('content-type'),'image/png');
+  const buf=Buffer.from(await res.arrayBuffer());
+  assert.deepEqual(buf.subarray(0,8),Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+  assert.equal(buf.readUInt32BE(16),size);
+  assert.equal(buf.readUInt32BE(20),size);
+ }
+ const manifestRes=await fetch(`${url}/manifest.webmanifest`);
+ assert.equal(manifestRes.status,200);
+ assert.match(manifestRes.headers.get('content-type'),/^application\/manifest\+json/);
+ const manifest=await manifestRes.json();
+ assert.equal(manifest.display,'standalone');
+ assert.equal(manifest.start_url,undefined);
+ assert.ok(manifest.icons.some(icon=>icon.src.includes('apple-touch-icon.png')&&icon.sizes==='180x180'));
+ assert.ok(manifest.icons.some(icon=>icon.src.includes('icon-512.png')&&icon.sizes==='512x512'));
+});
 test('unlisted listening route streams mapped audio without exposing filesystem paths',async()=>{
  const page=await fetch(`${url}/listen-local/`);
  assert.equal(page.status,200);

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { LocalPlayback, localAudioMode } from '@/lib/local-playback';
+import { canUseFullscreen, enterFullscreen, exitFullscreen, getFullscreenElement } from '@/lib/platform';
 import { YouTubePlayback } from '../public/youtube-player.js';
 import { BilibiliPlayback, externalBilibili } from '../public/bilibili-player.js';
 import { canonicalRecordingId, isCanonicalRecording } from '../public/recording-aliases.js';
@@ -67,7 +68,9 @@ export function App() {
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
   const [sheetExpanded, setSheetExpanded] = React.useState(false);
   const [infoDialog, setInfoDialog] = React.useState<InfoDialog | null>(null);
-  const [isFullscreen, setIsFullscreen] = React.useState(false);
+  const [fullscreenSupported, setFullscreenSupported] = React.useState(canUseFullscreen);
+  const [isFullscreen, setIsFullscreen] = React.useState(() => Boolean(getFullscreenElement()));
+  const [searchFocusNonce, setSearchFocusNonce] = React.useState(0);
 
   // Filters & view state
   const [requestedView, requestView] = React.useState<ViewMode>(() => {
@@ -726,25 +729,97 @@ export function App() {
   }, [filtered, selectTrack, showNotice]);
 
   const toggleFullscreen = React.useCallback(async () => {
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen();
-      } catch {}
-      setIsFullscreen(false);
-    } else if (isFullscreen) {
-      setIsFullscreen(false);
+    if (!fullscreenSupported) return;
+    if (getFullscreenElement()) {
+      setIsFullscreen(await exitFullscreen());
     } else {
-      setIsFullscreen(true);
-      try {
-        await document.documentElement.requestFullscreen?.();
-      } catch {}
+      setIsFullscreen(await enterFullscreen());
     }
-  }, [isFullscreen]);
+  }, [fullscreenSupported]);
 
   React.useEffect(() => {
-    const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onFullscreenChange = () => setIsFullscreen(Boolean(getFullscreenElement()));
+    const syncSupport = () => setFullscreenSupported(canUseFullscreen());
     document.addEventListener('fullscreenchange', onFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    const standaloneMq = window.matchMedia?.('(display-mode: standalone)');
+    standaloneMq?.addEventListener?.('change', syncSupport);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+      standaloneMq?.removeEventListener?.('change', syncSupport);
+    };
+  }, []);
+
+  // Lock Screen / Dynamic Island MediaSession metadata & transport actions for original audio
+  const mediaActionsRef = React.useRef({ playTrack, previousTrack, nextTrack });
+  mediaActionsRef.current = { playTrack, previousTrack, nextTrack };
+
+  React.useEffect(() => {
+    if (!localAudioMode) return;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !navigator.mediaSession) return;
+    const ms = navigator.mediaSession;
+    if (!current) {
+      try {
+        ms.metadata = null;
+      } catch {}
+      return;
+    }
+    if (typeof MediaMetadata !== 'undefined') {
+      try {
+        ms.metadata = new MediaMetadata({
+          title: current.title,
+          artist: current.composer,
+          album: current.recordingLabel
+            ? `Blue Archive OST · ${current.recordingLabel}`
+            : `Blue Archive OST · #${current.index || current.number}`,
+          artwork: [
+            { src: assetUrl('apple-touch-icon.png'), sizes: '180x180', type: 'image/png' },
+            { src: assetUrl('icon-512.png'), sizes: '512x512', type: 'image/png' },
+          ],
+        });
+      } catch {}
+    }
+  }, [current]);
+
+  React.useEffect(() => {
+    if (!localAudioMode) return;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !navigator.mediaSession) return;
+    const ms = navigator.mediaSession;
+    const setHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {}
+    };
+    setHandler('play', () => {
+      const player = audioRef.current;
+      if (player?.source) player.play();
+      else mediaActionsRef.current.playTrack(stateRef.current.current || stateRef.current.selected);
+    });
+    setHandler('pause', () => {
+      audioRef.current?.pause();
+    });
+    setHandler('previoustrack', () => {
+      mediaActionsRef.current.previousTrack();
+    });
+    setHandler('nexttrack', () => {
+      mediaActionsRef.current.nextTrack();
+    });
+    setHandler('seekto', (details) => {
+      if (typeof details.seekTime !== 'number' || !Number.isFinite(details.seekTime)) return;
+      const player = audioRef.current;
+      if (!player) return;
+      if (typeof player.seekTo === 'function') {
+        player.seekTo(details.seekTime, Boolean(details.fastSeek));
+      } else {
+        player.currentTime = details.seekTime;
+      }
+    });
+    return () => {
+      for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as const) {
+        setHandler(action, null);
+      }
+    };
   }, []);
 
   // Load compact bundled atlas first so the star sky paints immediately; source inventories stream in parallel
@@ -859,7 +934,7 @@ export function App() {
       if (event.key === 'Escape') {
         if (libraryOpen) setLibraryOpen(false);
         else if (inspectorOpen) setInspectorOpen(false);
-        if (!document.fullscreenElement && isFullscreen) setIsFullscreen(false);
+        if (!getFullscreenElement() && isFullscreen) setIsFullscreen(false);
         return;
       }
 
@@ -871,9 +946,14 @@ export function App() {
       switch (key) {
         case '/':
           if (libraryOpen) {
-            searchInputRef.current?.focus();
+            searchInputRef.current?.focus({ preventScroll: true });
             searchInputRef.current?.select();
           } else {
+            setSearchFocusNonce((n) => n + 1);
+            if (isSingleOverlayRef.current) {
+              setInspectorOpen(false);
+              setSheetExpanded(false);
+            }
             setLibraryOpen(true);
           }
           break;
@@ -887,7 +967,7 @@ export function App() {
         case 'n': nextTrack(); break;
         case 'l': if (provider !== 'bilibili') toggleLoop(); break;
         case 'a': if (provider !== 'bilibili') toggleAutoplay(); break;
-        case 'f': toggleFullscreen(); break;
+        case 'f': if (fullscreenSupported) toggleFullscreen(); break;
         case ' ':
           if (target !== document.body && target?.id !== 'map') return;
           togglePlayback();
@@ -899,7 +979,7 @@ export function App() {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [
-    infoDialog, inspectorOpen, isFullscreen, libraryOpen, provider, nextTrack, previousTrack,
+    fullscreenSupported, infoDialog, inspectorOpen, isFullscreen, libraryOpen, provider, nextTrack, previousTrack,
     toggleAutoplay, toggleFullscreen, toggleLoop, togglePlayback,
   ]);
 
@@ -991,7 +1071,7 @@ export function App() {
   return (
     <TooltipProvider delayDuration={250}>
       <div
-        className="relative h-dvh w-screen overflow-hidden select-none"
+        className="relative h-dvh w-full overflow-hidden select-none"
         data-audio-dock={localAudioMode && transportVisible ? true : undefined}
       >
         {/* Full-Viewport Interactive Graph Canvas */}
@@ -1025,6 +1105,7 @@ export function App() {
           autoExplore={autoExplore}
           onToggleAutoExplore={toggleAutoExplore}
           isFullscreen={isFullscreen}
+          fullscreenSupported={fullscreenSupported}
           onToggleFullscreen={toggleFullscreen}
           isDark={isDark}
           onToggleTheme={toggleTheme}
@@ -1043,6 +1124,8 @@ export function App() {
             open={libraryOpen}
             onClose={closeLibrary}
             viewportLayout={viewport.layout}
+            isCoarsePointer={viewport.isCoarsePointer}
+            searchFocusNonce={searchFocusNonce}
             searchInputRef={searchInputRef}
             query={query}
             onQueryChange={setQuery}
@@ -1101,7 +1184,10 @@ export function App() {
             onPlayPassage={(track, start) => {
               if (!localAudioMode || !sourceFor(track)) return;
               selectTrack(track, true, true);
-              if (audioRef.current) audioRef.current.currentTime = start;
+              const player = audioRef.current;
+              if (!player) return;
+              if (typeof player.seekTo === 'function') player.seekTo(start);
+              else player.currentTime = start;
             }}
             videoFrameRef={videoFrameRef}
           />
