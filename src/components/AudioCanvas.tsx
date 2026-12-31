@@ -268,7 +268,8 @@ export const AudioCanvas = React.memo(
         right: headerStyle ? parseFloat(headerStyle.paddingRight) || 0 : 0,
       };
       const boxes: RectBox[] = [];
-      for (const el of [toolsRef.current, captionRef.current]) {
+      const toolsEl = toolsRef.current ?? document.querySelector<HTMLElement>('.map-tools');
+      for (const el of [toolsEl, captionRef.current]) {
         if (!el) continue;
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
@@ -1383,7 +1384,7 @@ export const AudioCanvas = React.memo(
     }, [applyTransform, clampCamera, getZoomBounds, renderMap, stopWheelZoom, zoom]);
 
     const skySrc = React.useMemo(() => new URL('images/sky-night.jpg', document.baseURI).href, []);
-    const isVerticalTools = viewportLayout === 'mobile';
+    const isIconOnlyFit = viewportLayout === 'mobile' || viewportLayout === 'landscape';
 
     return (
       <div id="map-wrap" ref={wrapRef} className="canvas-surface fixed inset-0 w-full h-full overflow-hidden">
@@ -1446,21 +1447,21 @@ export const AudioCanvas = React.memo(
             viewportLayout === 'desktop'
               ? 'left-3 top-[66px]'
               : viewportLayout === 'landscape'
-                ? 'left-[max(0.5rem,var(--safe-left))] top-[var(--mobile-panel-top)]'
+                ? 'left-[max(0.5rem,var(--safe-left))] bottom-[var(--dock-clearance,max(0.5rem,var(--safe-bottom)))] flex flex-wrap items-end gap-1.5'
                 : viewportLayout === 'tablet'
                   ? cn('left-3', transportVisible ? 'bottom-[78px]' : 'bottom-3')
                   : 'left-[max(0.5rem,var(--safe-left))] bottom-[max(0.75rem,var(--safe-bottom))]',
           )}
         >
           {view === 'melody' && (
-            <div className="composer-legend mb-1.5 flex w-fit items-center gap-1.5 text-xs text-[var(--ink)]">
+            <div className={cn('composer-legend flex w-fit items-center gap-1.5 text-xs text-[var(--ink)]', viewportLayout !== 'landscape' && 'mb-1.5')}>
               <span className="link-key melody" aria-hidden="true" />Lead
               <span className="link-key arrangement ml-2" aria-hidden="true" />Arrangement
             </div>
           )}
           <details className="composer-legend w-fit text-xs">
             <summary className="w-fit cursor-pointer select-none text-[var(--ink)]">Composer colors</summary>
-            <div className="subtle-scroll mt-3 grid max-h-[42dvh] grid-cols-2 gap-x-4 gap-y-2 overflow-y-auto pr-1">
+            <div className={cn('subtle-scroll mt-3 grid grid-cols-2 gap-x-4 gap-y-2 overflow-y-auto pr-1', viewportLayout === 'landscape' ? 'max-h-[30dvh]' : 'max-h-[42dvh]')}>
               {[...new Set((library?.tracks ?? []).map(t => t.composer))].sort().map(composer => (
                 <span key={composer} className="flex items-center gap-2 text-[var(--ink-secondary)]">
                   <span className="composer-swatch" style={{ backgroundColor: composerColor(composer) }} />{composer}
@@ -1470,69 +1471,66 @@ export const AudioCanvas = React.memo(
           </details>
         </div>
 
-        {/* Spatial Zoom Toolbar: top-centered on desktop, top-left on tablet, slim right rail on mobile portrait, bottom-left on mobile landscape */}
-        <div
-          ref={toolsRef}
-          className={cn(
-            'map-tools hud-surface pointer-events-auto absolute flex items-center gap-0.5 rounded-2xl p-1',
-            viewportLayout === 'desktop'
-              ? 'top-3 left-1/2 -translate-x-1/2 z-30'
-              : viewportLayout === 'tablet'
-                ? 'left-3 top-[60px] z-20'
-                : viewportLayout === 'landscape'
-                  ? 'left-[max(0.5rem,var(--safe-left))] bottom-[var(--dock-clearance,max(0.5rem,var(--safe-bottom)))] z-20'
-                  : cn(
-                      'right-[max(0.5rem,var(--safe-right))] top-[var(--mobile-panel-top)] z-20 flex-col',
-                      inspectorOpen && '[@media(max-height:740px)]:flex-row [@media(max-height:740px)]:[&>span]:hidden',
-                    ),
-          )}
-        >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button id="zoom-out" aria-keyshortcuts="-" variant="hud" size="icon" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
-                <Minus className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Zoom out (-)</TooltipContent>
-          </Tooltip>
+        {/* Always-horizontal Spatial Zoom Toolbar (rendered in TopHud on compact landscape so it never piles over the bottom dock) */}
+        {viewportLayout !== 'landscape' && (
+          <div
+            ref={toolsRef}
+            className={cn(
+              'map-tools hud-surface pointer-events-auto absolute flex items-center gap-0.5 rounded-2xl p-1',
+              viewportLayout === 'desktop'
+                ? 'top-3 left-1/2 -translate-x-1/2 z-30'
+                : viewportLayout === 'tablet'
+                  ? 'left-3 top-[60px] z-20'
+                  : 'right-[max(0.5rem,var(--safe-right))] top-[var(--mobile-panel-top)] z-20',
+            )}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button id="zoom-out" aria-keyshortcuts="-" variant="hud" size="icon" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
+                  <Minus className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Zoom out (-)</TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button id="zoom-in" aria-keyshortcuts="+ =" variant="hud" size="icon" aria-label="Zoom in" onClick={() => zoom(1.5)}>
-                <Plus className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Zoom in (+)</TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button id="zoom-in" aria-keyshortcuts="+ =" variant="hud" size="icon" aria-label="Zoom in" onClick={() => zoom(1.5)}>
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Zoom in (+)</TooltipContent>
+            </Tooltip>
 
-          <span className={cn('bg-[var(--border)]', isVerticalTools ? 'my-0.5 h-px w-4' : 'mx-0.5 h-4 w-px')} />
+            <span className="mx-0.5 h-4 w-px bg-[var(--border)]" />
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                id="fit" aria-keyshortcuts="0"
-                variant="hud"
-                size={isVerticalTools ? 'icon' : 'sm'}
-                aria-label="Fit recordings"
-                onClick={fit}
-                className={cn(!isVerticalTools && 'px-2.5 text-xs')}
-              >
-                <Maximize className="h-3.5 w-3.5" />
-                {!isVerticalTools && <span>Fit</span>}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Fit all filtered tracks (0)</TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  id="fit" aria-keyshortcuts="0"
+                  variant="hud"
+                  size={isIconOnlyFit ? 'icon' : 'sm'}
+                  aria-label="Fit recordings"
+                  onClick={fit}
+                  className={cn(!isIconOnlyFit && 'px-2.5 text-xs')}
+                >
+                  <Maximize className="h-3.5 w-3.5" />
+                  {!isIconOnlyFit && <span>Fit</span>}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Fit all filtered tracks (0)</TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button id="locate" aria-keyshortcuts="C" variant="hud" size="icon" aria-label="Locate selection" onClick={locateSelected}>
-                <Crosshair className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Locate selected track (C)</TooltipContent>
-          </Tooltip>
-        </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button id="locate" aria-keyshortcuts="C" variant="hud" size="icon" aria-label="Locate selection" onClick={locateSelected}>
+                  <Crosshair className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Locate selected track (C)</TooltipContent>
+            </Tooltip>
+          </div>
+        )}
       </div>
     );
   }),

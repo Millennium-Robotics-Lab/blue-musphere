@@ -1071,7 +1071,7 @@ export function App() {
   return (
     <TooltipProvider delayDuration={250}>
       <div
-        className="relative h-dvh w-full overflow-hidden select-none"
+        className="app-shell relative h-[var(--app-height)] w-full overflow-hidden select-none"
         data-audio-dock={localAudioMode && transportVisible ? true : undefined}
       >
         {/* Full-Viewport Interactive Graph Canvas */}
@@ -1116,6 +1116,10 @@ export function App() {
           playing={playing}
           isBottomSheet={viewport.isBottomSheet}
           isCompactLandscape={viewport.layout === 'landscape'}
+          onZoomIn={() => canvasRef.current?.zoomIn()}
+          onZoomOut={() => canvasRef.current?.zoomOut()}
+          onFit={() => canvasRef.current?.fit()}
+          onLocateSelected={() => canvasRef.current?.locateSelected()}
         />
 
         {/* Floating Overlay Layer (clipped to viewport so offscreen drawers never cause scroll overflow) */}

@@ -88,7 +88,7 @@ export const TransportDock = React.memo(function TransportDock({
       aria-hidden={!visible}
       className={cn(
         'player hud-surface fixed bottom-[max(0.75rem,var(--safe-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl px-3.5 py-2 transition-[transform,translate,opacity,visibility] duration-200 ease-out',
-        'w-[min(600px,calc(100vw-max(1.5rem,var(--safe-left)+var(--safe-right)+1rem)))]',
+        'w-[min(600px,calc(100vw-max(1.5rem,var(--safe-left)+var(--safe-right)+1rem)))] [@media(max-height:500px)]:w-[min(680px,calc(100vw-max(1rem,var(--safe-left)+var(--safe-right)+1rem)))]',
         visible
           ? 'translate-y-0 opacity-100 pointer-events-auto visible'
           : 'translate-y-[calc(100%+28px)] opacity-0 pointer-events-none invisible',

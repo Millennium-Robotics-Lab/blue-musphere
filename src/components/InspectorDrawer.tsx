@@ -171,7 +171,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
     const targetHeight = Math.round(el.getBoundingClientRect().height);
 
     if (fromHeight !== null && Math.abs(fromHeight - targetHeight) > 2 && (detentChanged || fromHeight !== targetHeight)) {
-      const finalCssHeight = sheetExpanded ? 'calc(100dvh - var(--mobile-panel-top))' : `${targetHeight}px`;
+      const finalCssHeight = sheetExpanded ? 'calc(var(--app-height) - var(--mobile-panel-top))' : `${targetHeight}px`;
       el.style.transition = 'none';
       el.style.height = `${fromHeight}px`;
       // Force reflow so the browser starts the CSS transition from the previous rendered height
@@ -344,14 +344,14 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
 
   const sheetStyle: React.CSSProperties | undefined = isBottomSheet
     ? {
-        maxHeight: 'calc(100dvh - var(--mobile-panel-top))',
+        maxHeight: 'calc(var(--app-height) - var(--mobile-panel-top))',
         ...(dragState
           ? {
               ...(dragState.height !== null ? { height: `${dragState.height}px` } : undefined),
               ...(dragState.translateY !== 0 ? { translate: `0 ${dragState.translateY}px` } : undefined),
             }
           : sheetExpanded
-            ? { height: 'calc(100dvh - var(--mobile-panel-top))' }
+            ? { height: 'calc(var(--app-height) - var(--mobile-panel-top))' }
             : undefined),
       }
     : undefined;
@@ -370,7 +370,7 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
       style={{...sheetStyle, ...(localAudioMode ? {
         bottom: 'var(--dock-clearance, calc(var(--safe-bottom) + 88px))',
         ...(isBottomSheet || isLandscape ? {
-          maxHeight: 'calc(100dvh - var(--mobile-panel-top) - var(--dock-clearance, 0px))',
+          maxHeight: 'calc(var(--app-height) - var(--mobile-panel-top) - var(--dock-clearance, 0px))',
         } : {}),
       } : {})}}
       className={cn(
@@ -818,11 +818,12 @@ export const InspectorDrawer = React.memo(function InspectorDrawer({
               </Select>
             </div>
           ) : (
-            <div className={cn('flex items-start justify-between gap-2 text-xs', isBottomSheet ? 'mt-0' : 'mt-2')}>
+            <div className={cn('flex items-center justify-between gap-2 text-xs', isBottomSheet ? 'mt-0' : isLandscape ? 'mt-1' : 'mt-2')}>
               <span
                 id="source-kind"
                 className={cn(
-                  'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium break-words',
+                  localAudioMode && isLandscape ? 'hidden' : 'inline-flex',
+                  'items-center rounded-md px-2 py-0.5 text-[11px] font-medium break-words',
                   activeSource?.sourceType === 'official'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
                     : 'bg-[var(--surface-subtle)] text-[var(--ink-secondary)] border border-[var(--border)]',

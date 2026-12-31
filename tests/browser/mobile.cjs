@@ -125,13 +125,29 @@ async function testAudioDock(browser, devices) {
       } else {
         // iOS ignores HTMLMediaElement.volume even in landscape; keep the non-functional volume slider hidden.
         assert.equal(await page.locator('#volume').count(), 0, 'Volume slider must stay hidden on iOS landscape');
+        // Landscape audio dock must stay a slim single horizontal row so map & inspector keep vertical room.
+        assert.ok(dock.height <= 60, `Landscape dock should be slim single-row (got ${dock.height}px)`);
       }
       const sheet = await page.locator('#inspector').boundingBox();
       const legend = await page.locator('.composer-key').boundingBox();
       const zoom = await page.locator('.map-tools').boundingBox();
+      assert.ok(zoom.width > zoom.height, `Map navigation toolbar must stay horizontal at ${width}x${height}`);
       if (width === 402) {
         const selected = await page.locator('.selected-label').boundingBox();
         assert.ok(selected && selected.y + selected.height <= legend.y, 'Keep Theme 374 visible above the legend');
+      }
+      if (width > height) {
+        const headerCapsules = await page.locator('header > .hud-surface').evaluateAll(els =>
+          els.map(el => el.getBoundingClientRect().toJSON()),
+        );
+        assert.equal(headerCapsules.length, 3, 'Landscape header should host Left, MapTools, and Right capsules');
+        for (let i = 1; i < headerCapsules.length; i++) {
+          assert.ok(
+            headerCapsules[i - 1].right <= headerCapsules[i].left + 1,
+            `Landscape header capsules overlapped at ${width}x${height}: ${JSON.stringify(headerCapsules)}`,
+          );
+        }
+        assert.ok(sheet.y >= Math.max(...headerCapsules.map(r => r.bottom)) - 1, 'Landscape inspector must clear header');
       }
       assert.ok(sheet.y + sheet.height <= dock.y, 'Player must not cover the track panel');
       assert.ok(legend.y + legend.height <= (width > height ? dock.y : sheet.y),
@@ -139,13 +155,26 @@ async function testAudioDock(browser, devices) {
       assert.ok(zoom.y + zoom.height <= dock.y, 'Player must not cover map controls');
     }
     await page.setViewportSize({ width: 393, height: 659 });
+    const toolsOpen = await page.locator('.map-tools').boundingBox();
     await page.locator('#close-details').tap();
+    const toolsClosed = await page.locator('.map-tools').boundingBox();
+    assert.ok(toolsClosed.width > toolsClosed.height, 'Map navigation toolbar must stay horizontal when inspector closes');
+    assert.ok(
+      Math.abs(toolsOpen.x - toolsClosed.x) <= 1 && Math.abs(toolsOpen.y - toolsClosed.y) <= 1 &&
+      Math.abs(toolsOpen.width - toolsClosed.width) <= 1 && Math.abs(toolsOpen.height - toolsClosed.height) <= 1,
+      `Map navigation toolbar must not jump or flip orientation when toggling inspector: ${JSON.stringify({ toolsOpen, toolsClosed })}`,
+    );
     await page.locator('.composer-legend summary').tap();
     assert.ok(await page.locator('.composer-legend').evaluate(el => el.open));
     await page.locator('#library-toggle').tap();
     const library = await page.locator('#library-drawer').boundingBox();
+    const trackList = await page.locator('#track-list').boundingBox();
     const dock = await page.locator('footer.player').boundingBox();
     assert.ok(library.y + library.height <= dock.y, 'Player must not cover the last library result');
+    assert.ok(
+      trackList.height / library.height >= 0.62,
+      `Library search results should occupy most of the drawer height (${Math.round(trackList.height)}/${Math.round(library.height)})`,
+    );
   } finally {
     await page.close();
   }
@@ -413,6 +442,23 @@ async function testIosSafariAndPwaSupport(browser, devices) {
     assert.ok(landscapeBounds.count > 0);
     assert.ok(landscapeBounds.minLeft >= 59, `Landscape labels overlapped left safe area: ${JSON.stringify(landscapeBounds)}`);
     assert.ok(landscapeBounds.maxRight <= 852 - 59, `Landscape labels overlapped right safe area: ${JSON.stringify(landscapeBounds)}`);
+
+    // Verify standalone display-mode CSS rules exist for iOS 26 top blur clearance and 100vh bottom chin fix.
+    const standaloneCss = await page.evaluate(() => {
+      const rules = [...document.styleSheets].flatMap(s => {
+        try { return [...s.cssRules]; } catch { return []; }
+      });
+      const standaloneRules = rules
+        .filter(r => r.conditionText && r.conditionText.includes('display-mode: standalone'))
+        .map(r => r.cssText)
+        .join('\n');
+      return {
+        hasStandaloneRule: standaloneRules.length > 0,
+        sets100vh: standaloneRules.includes('100vh'),
+        clearsTopBlur: standaloneRules.includes('--hud-top'),
+      };
+    });
+    assert.deepEqual(standaloneCss, { hasStandaloneRule: true, sets100vh: true, clearsTopBlur: true });
 
     // Standalone Home Screen mode must also hide the fullscreen menu item even if fullscreenEnabled is true.
     const standalonePage = await context.newPage();

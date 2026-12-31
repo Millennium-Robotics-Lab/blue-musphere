@@ -96,7 +96,7 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
       aria-hidden={!open}
       inert={!open || undefined}
       className={cn(
-        'panel-surface fixed z-25 flex flex-col rounded-2xl p-3 transition-[transform,translate,opacity] duration-200 ease-out',
+        'panel-surface fixed z-25 flex flex-col rounded-2xl p-2.5 md:p-3 transition-[transform,translate,opacity] duration-200 ease-out',
         isMobile
           ? 'left-[max(0.5rem,var(--safe-left))] right-[max(0.5rem,var(--safe-right))] mx-auto top-[var(--mobile-panel-top)] bottom-[max(0.5rem,var(--safe-bottom),calc(var(--keyboard-inset,0px)+0.5rem))] max-w-[480px]'
           : isLandscape
@@ -107,64 +107,81 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
           : '-translate-x-[calc(100%+24px)] opacity-0 pointer-events-none',
       )}
     >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 pb-2.5">
-        <span className="text-[13px] font-semibold tracking-tight text-[var(--ink)]">Library</span>
+      {/* Search + Close on one row so results get maximum vertical room */}
+      <div className="flex items-center gap-1.5">
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1.5 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)] transition-all">
+          <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+          <input
+            ref={searchInputRef}
+            id="search"
+            aria-controls="track-list"
+            onKeyDown={navigateResults}
+            onBlur={() => {
+              if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+            }}
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Search title, number, or credit"
+            aria-label="Search recordings"
+            className="w-full min-w-0 bg-transparent text-[16px] md:text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => onQueryChange('')}
+              className="rounded p-1 md:p-0.5 text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </label>
         <Button
           id="close-library"
           variant="icon"
           size="icon"
           aria-label="Close library"
           onClick={onClose}
-          className="h-8 w-8 md:h-7 md:w-7"
+          className="h-9 w-9 md:h-8 md:w-8 shrink-0"
         >
           <X className="h-4 w-4" />
         </Button>
       </div>
 
-      {/* Search */}
-      <label className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-2 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)] transition-all">
-        <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
-        <input
-          ref={searchInputRef}
-          id="search"
-          aria-controls="track-list"
-          onKeyDown={navigateResults}
-          onBlur={() => {
-            if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
-          }}
-          type="search"
-          enterKeyHint="search"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Title, number, or credit"
-          aria-label="Search recordings"
-          className="w-full min-w-0 bg-transparent text-[16px] md:text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none"
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => onQueryChange('')}
-            className="rounded p-1 md:p-0.5 text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </label>
+      {/* Collection Tabs + Composer Filter on one compact row */}
+      <div className="mt-2 flex items-center gap-1.5">
+        <Tabs
+          value={savedOnly ? 'saved' : 'all'}
+          onValueChange={(v) => onSavedOnlyChange(v === 'saved')}
+          className="shrink-0"
+        >
+          <TabsList aria-label="Collection" className="w-auto p-0.5">
+            <TabsTrigger id="all-tab" value="all" className="flex-none gap-1 px-2 md:px-2.5">
+              <span>OST</span>
+              <span id="total" className="tabular-nums text-[10px] text-[var(--ink-muted)]">
+                {totalCount || '…'}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger id="saved-tab" value="saved" className="flex-none gap-1 px-2 md:px-2.5">
+              <span>Saved</span>
+              <span id="saved-count" className="tabular-nums text-[10px] text-[var(--ink-muted)]">
+                {savedCount}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-      {/* Composer filter */}
-      <div className="mt-2.5 flex items-center justify-between gap-2">
-        <span className="text-xs text-[var(--ink-muted)] shrink-0">Composer</span>
         <Select
           value={composer || ALL_COMPOSERS}
           onValueChange={(value) => onComposerChange(value === ALL_COMPOSERS ? '' : value)}
         >
-          <SelectTrigger id="composer" aria-label="Imported composer" className="w-[172px] max-w-[65%]">
+          <SelectTrigger id="composer" aria-label="Imported composer" className="min-w-0 flex-1">
             <SelectValue placeholder="All credits" />
           </SelectTrigger>
           <SelectContent align="end">
@@ -178,30 +195,8 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
         </Select>
       </div>
 
-      {/* Collection Tabs */}
-      <Tabs
-        value={savedOnly ? 'saved' : 'all'}
-        onValueChange={(v) => onSavedOnlyChange(v === 'saved')}
-        className="mt-3"
-      >
-        <TabsList aria-label="Collection">
-          <TabsTrigger id="all-tab" value="all">
-            <span>OST</span>
-            <span id="total" className="tabular-nums text-[11px] text-[var(--ink-muted)]">
-              {totalCount || '…'}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger id="saved-tab" value="saved">
-            <span>Saved</span>
-            <span id="saved-count" className="tabular-nums text-[11px] text-[var(--ink-muted)]">
-              {savedCount}
-            </span>
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-
       {/* Count + Shuffle */}
-      <div className="mt-2.5 flex items-center justify-between px-1 pb-1.5">
+      <div className="mt-1 flex items-center justify-between px-1 pb-1">
         <span id="results-count" className="tabular-nums text-[11px] text-[var(--ink-muted)]">
           {filtered.length} {filtered.length === 1 ? 'recording' : 'recordings'}
         </span>
@@ -230,7 +225,7 @@ export const LibraryDrawer = React.memo(function LibraryDrawer({
                 aria-label={`Play ${track.title}, OST ${track.number}`}
                 onClick={() => onSelectTrack(track)}
                 className={cn(
-                  'track-row focus-visible:bg-[var(--surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 min-h-[44px] md:py-2 md:min-h-0 text-left transition-colors cursor-pointer',
+                  'track-row focus-visible:bg-[var(--surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 min-h-[44px] md:py-1.5 md:min-h-0 text-left transition-colors cursor-pointer',
                   isActive
                     ? 'active bg-[var(--surface-active)] text-[var(--ink)]'
                     : 'hover:bg-[var(--surface-hover)] text-[var(--ink)]',
